@@ -1,10 +1,17 @@
-export type Tool = "pencil" | "eraser" | "fill" | "picker";
+export type Tool = "pencil" | "eraser" | "fill" | "picker" | "select";
 
 export type PixelColor = string | null;
 
 export interface PixelPoint {
   readonly x: number;
   readonly y: number;
+}
+
+export interface PixelRect {
+  readonly x: number;
+  readonly y: number;
+  readonly width: number;
+  readonly height: number;
 }
 
 export interface PixelLayer {
@@ -53,6 +60,9 @@ export const getPixelIndex = (width: number, point: PixelPoint): number => point
 
 export const isPointInsideDocument = (document: PixelDocument, point: PixelPoint): boolean =>
   point.x >= 0 && point.x < document.width && point.y >= 0 && point.y < document.height;
+
+export const isPointInsideRect = (rect: PixelRect, point: PixelPoint): boolean =>
+  point.x >= rect.x && point.x < rect.x + rect.width && point.y >= rect.y && point.y < rect.y + rect.height;
 
 export const getActiveLayer = (document: PixelDocument): PixelLayer =>
   document.layers.find((layer) => layer.id === document.activeLayerId) ?? document.layers[0];
@@ -209,6 +219,81 @@ export const compositePixels = (document: PixelDocument): PixelColor[] =>
 
 export const clearActiveLayer = (document: PixelDocument): PixelDocument =>
   updateActiveLayerPixels(document, () => createEmptyPixels(document.width, document.height));
+
+export const moveActiveLayerSelection = (
+  document: PixelDocument,
+  rect: PixelRect,
+  delta: PixelPoint,
+): PixelDocument => {
+  if (!rect.width || !rect.height || (!delta.x && !delta.y)) {
+    return document;
+  }
+
+  let hasChanged = false;
+
+  const nextDocument = updateActiveLayerPixels(document, (pixels) => {
+    const selectedPixels: PixelColor[] = [];
+
+    for (let y = 0; y < rect.height; y += 1) {
+      for (let x = 0; x < rect.width; x += 1) {
+        const sourcePoint = { x: rect.x + x, y: rect.y + y };
+        const sourceColor = isPointInsideDocument(document, sourcePoint)
+          ? pixels[getPixelIndex(document.width, sourcePoint)]
+          : null;
+
+        selectedPixels.push(sourceColor);
+      }
+    }
+
+    for (let y = 0; y < rect.height; y += 1) {
+      for (let x = 0; x < rect.width; x += 1) {
+        const sourcePoint = { x: rect.x + x, y: rect.y + y };
+
+        if (!isPointInsideDocument(document, sourcePoint)) {
+          continue;
+        }
+
+        const sourceIndex = getPixelIndex(document.width, sourcePoint);
+
+        if (pixels[sourceIndex] !== null) {
+          hasChanged = true;
+        }
+
+        pixels[sourceIndex] = null;
+      }
+    }
+
+    selectedPixels.forEach((color, selectedPixelIndex) => {
+      if (!color) {
+        return;
+      }
+
+      const localX = selectedPixelIndex % rect.width;
+      const localY = Math.floor(selectedPixelIndex / rect.width);
+      const targetPoint = {
+        x: rect.x + localX + delta.x,
+        y: rect.y + localY + delta.y,
+      };
+
+      if (!isPointInsideDocument(document, targetPoint)) {
+        hasChanged = true;
+        return;
+      }
+
+      const targetIndex = getPixelIndex(document.width, targetPoint);
+
+      if (pixels[targetIndex] !== color) {
+        hasChanged = true;
+      }
+
+      pixels[targetIndex] = color;
+    });
+
+    return pixels;
+  });
+
+  return hasChanged ? nextDocument : document;
+};
 
 export const addLayer = (document: PixelDocument): PixelDocument => {
   const layerId = createLayerId();

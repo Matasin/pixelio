@@ -417,6 +417,10 @@ button {
   touch-action: none;
 }
 
+.pixel-canvas[data-tool="select"] {
+  cursor: crosshair;
+}
+
 .statusbar {
   display: flex;
   align-items: center;

@@ -10,6 +10,7 @@ import {
   Pipette,
   Redo2,
   RotateCcw,
+  Scan,
   Trash2,
   Undo2,
   ZoomIn,
@@ -45,6 +46,7 @@ const toolActions: readonly ToolAction[] = [
   { id: "eraser", label: "Eraser", icon: Eraser },
   { id: "fill", label: "Fill", icon: PaintBucket },
   { id: "picker", label: "Pick color", icon: Pipette },
+  { id: "select", label: "Select and move", icon: Scan },
 ];
 
 export function Toolbar({

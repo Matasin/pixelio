@@ -11,12 +11,14 @@ import {
   duplicateActiveLayer,
   exportDocumentAsPng,
   floodFill,
+  moveActiveLayerSelection,
   pickCompositeColor,
   removeActiveLayer,
   setActiveLayer,
   toggleLayerVisibility,
   type PixelDocument,
   type PixelPoint,
+  type PixelRect,
   type Tool,
 } from "./lib/pixel-document";
 import { loadSavedDocument, saveDocument } from "./lib/storage";
@@ -134,6 +136,15 @@ function App() {
     setTool("pencil");
   }, []);
 
+  const handleMoveSelection = useCallback(
+    (rect: PixelRect, delta: PixelPoint) => {
+      const nextDocument = moveActiveLayerSelection(pixelDocumentRef.current, rect, delta);
+      commitInstantChange(nextDocument);
+      setStatus("Selection moved");
+    },
+    [commitInstantChange],
+  );
+
   const handleUndo = useCallback(() => {
     const previousDocument = undoStack[undoStack.length - 1];
 
@@ -216,6 +227,7 @@ function App() {
             onDraw={handleDraw}
             onEndStroke={endStrokeHistory}
             onFill={handleFill}
+            onMoveSelection={handleMoveSelection}
             onPickColor={handlePickColor}
             tool={tool}
             zoom={zoom}
