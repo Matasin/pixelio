@@ -34,6 +34,16 @@ body {
     linear-gradient(135deg, var(--surface-0), oklch(16% 0.012 250));
 }
 
+body,
+.app-shell,
+.editor-layout,
+.canvas-stage,
+.canvas-scroll-area,
+.pixel-canvas {
+  user-select: none;
+  -webkit-user-select: none;
+}
+
 button,
 input,
 select {

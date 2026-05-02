@@ -122,6 +122,7 @@ export function EditorCanvas({
   };
 
   const handlePointerDown = (event: React.PointerEvent<HTMLCanvasElement>) => {
+    event.preventDefault();
     const point = getPointFromEvent(event);
 
     if (!point) {
@@ -146,6 +147,7 @@ export function EditorCanvas({
   };
 
   const handlePointerMove = (event: React.PointerEvent<HTMLCanvasElement>) => {
+    event.preventDefault();
     const point = getPointFromEvent(event);
     setHoverPoint(point);
 
@@ -157,6 +159,8 @@ export function EditorCanvas({
   };
 
   const handlePointerUp = (event: React.PointerEvent<HTMLCanvasElement>) => {
+    event.preventDefault();
+
     if (event.currentTarget.hasPointerCapture(event.pointerId)) {
       event.currentTarget.releasePointerCapture(event.pointerId);
     }
@@ -175,6 +179,7 @@ export function EditorCanvas({
         <canvas
           aria-label="Pixel art canvas"
           className="pixel-canvas"
+          draggable={false}
           onPointerCancel={handlePointerUp}
           onPointerDown={handlePointerDown}
           onPointerLeave={() => setHoverPoint(null)}
