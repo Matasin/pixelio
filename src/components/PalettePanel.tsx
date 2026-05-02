@@ -32,7 +32,7 @@ export function PalettePanel({
 }: PalettePanelProps) {
   return (
     <aside className="panel panel-left" aria-label="Tool settings">
-      <section className="panel-section">
+      <section className="panel-section palette-section">
         <div className="section-heading">
           <h2>Color</h2>
           <span className="muted-value">{activeColor.toUpperCase()}</span>
@@ -68,7 +68,7 @@ export function PalettePanel({
         </div>
       </section>
 
-      <section className="panel-section">
+      <section className="panel-section brush-section">
         <div className="section-heading">
           <h2>Brush</h2>
           <span className="muted-value">{brushSize}px</span>
