@@ -208,13 +208,6 @@ function App() {
       />
 
       <section className="editor-layout" aria-label="Pixel editor workspace">
-        <PalettePanel
-          activeColor={activeColor}
-          brushSize={brushSize}
-          onBrushSizeChange={setBrushSize}
-          onColorChange={setActiveColor}
-        />
-
         <section className="workspace-column">
           <EditorCanvas
             activeColor={activeColor}
@@ -235,16 +228,25 @@ function App() {
           </footer>
         </section>
 
-        <InspectorPanel
-          document={pixelDocumentState}
-          newDocumentSize={newDocumentSize}
-          onAddLayer={handleAddLayer}
-          onDuplicateLayer={handleDuplicateLayer}
-          onNewDocumentSizeChange={handleNewDocumentSizeChange}
-          onRemoveLayer={handleRemoveLayer}
-          onSelectLayer={handleSelectLayer}
-          onToggleLayerVisibility={handleToggleLayerVisibility}
-        />
+        <section className="bottom-dock" aria-label="Editor controls">
+          <PalettePanel
+            activeColor={activeColor}
+            brushSize={brushSize}
+            onBrushSizeChange={setBrushSize}
+            onColorChange={setActiveColor}
+          />
+
+          <InspectorPanel
+            document={pixelDocumentState}
+            newDocumentSize={newDocumentSize}
+            onAddLayer={handleAddLayer}
+            onDuplicateLayer={handleDuplicateLayer}
+            onNewDocumentSizeChange={handleNewDocumentSizeChange}
+            onRemoveLayer={handleRemoveLayer}
+            onSelectLayer={handleSelectLayer}
+            onToggleLayerVisibility={handleToggleLayerVisibility}
+          />
+        </section>
       </section>
     </main>
   );
