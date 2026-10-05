@@ -1,6 +1,28 @@
-export type Tool = "pencil" | "eraser" | "fill" | "picker" | "select";
+export type Tool = "pencil" | "eraser" | "fill" | "picker" | "select" | "hand";
 
 export type PixelColor = string | null;
+
+export interface PixelRun {
+  readonly color: PixelColor;
+  readonly count: number;
+}
+
+export const getPixelRuns = (pixels: readonly PixelColor[]): PixelRun[] => {
+  const runs: PixelRun[] = [];
+
+  for (const color of pixels) {
+    const previousRun = runs[runs.length - 1];
+
+    if (previousRun && previousRun.color === color) {
+      runs[runs.length - 1] = { color, count: previousRun.count + 1 };
+      continue;
+    }
+
+    runs.push({ color, count: 1 });
+  }
+
+  return runs;
+};
 
 export interface PixelPoint {
   readonly x: number;
@@ -29,6 +51,40 @@ export interface PixelDocument {
 }
 
 export const DEFAULT_CANVAS_SIZE = 32;
+export const MAX_CANVAS_SIZE = 512;
+
+export const resizePixelDocument = (document: PixelDocument, width: number, height: number): PixelDocument => {
+  if (![width, height].every((size) => Number.isInteger(size) && size >= 1 && size <= MAX_CANVAS_SIZE)) {
+    throw new RangeError(`Canvas dimensions must be integers from 1 to ${MAX_CANVAS_SIZE}`);
+  }
+
+  if (width === document.width && height === document.height) {
+    return document;
+  }
+
+  return {
+    ...document,
+    width,
+    height,
+    layers: document.layers.map((layer) => ({
+      ...layer,
+      pixels: Array.from({ length: width * height }, (_, index) => {
+        const x = index % width;
+        const y = Math.floor(index / width);
+        return x < document.width && y < document.height ? layer.pixels[y * document.width + x] : null;
+      }),
+    })),
+  };
+};
+
+export const getLinePoints = (start: PixelPoint, end: PixelPoint): PixelPoint[] => {
+  const steps = Math.max(Math.abs(end.x - start.x), Math.abs(end.y - start.y));
+  if (!steps) return [end];
+  return Array.from({ length: steps + 1 }, (_, step) => ({
+    x: Math.round(start.x + (end.x - start.x) * step / steps),
+    y: Math.round(start.y + (end.y - start.y) * step / steps),
+  }));
+};
 
 const createLayerId = (): string => `layer-${Date.now()}-${Math.random().toString(16).slice(2)}`;
 
@@ -95,32 +151,38 @@ export const drawPoint = (
   point: PixelPoint,
   color: PixelColor,
   brushSize: number,
-): PixelDocument => {
-  if (!isPointInsideDocument(document, point)) {
-    return document;
-  }
+): PixelDocument => drawPoints(document, [point], color, brushSize);
 
+export const drawPoints = (
+  document: PixelDocument,
+  points: readonly PixelPoint[],
+  color: PixelColor,
+  brushSize: number,
+): PixelDocument => {
   const size = normalizeBrushSize(brushSize);
   const radius = Math.floor(size / 2);
   let hasChanged = false;
 
   const nextDocument = updateActiveLayerPixels(document, (pixels) => {
-    for (let y = point.y - radius; y < point.y - radius + size; y += 1) {
-      for (let x = point.x - radius; x < point.x - radius + size; x += 1) {
-        const nextPoint = { x, y };
+    for (const point of points) {
+      if (!isPointInsideDocument(document, point)) continue;
+      for (let y = point.y - radius; y < point.y - radius + size; y += 1) {
+        for (let x = point.x - radius; x < point.x - radius + size; x += 1) {
+          const nextPoint = { x, y };
 
-        if (!isPointInsideDocument(document, nextPoint)) {
-          continue;
+          if (!isPointInsideDocument(document, nextPoint)) {
+            continue;
+          }
+
+          const pixelIndex = getPixelIndex(document.width, nextPoint);
+
+          if (pixels[pixelIndex] === color) {
+            continue;
+          }
+
+          pixels[pixelIndex] = color;
+          hasChanged = true;
         }
-
-        const pixelIndex = getPixelIndex(document.width, nextPoint);
-
-        if (pixels[pixelIndex] === color) {
-          continue;
-        }
-
-        pixels[pixelIndex] = color;
-        hasChanged = true;
       }
     }
 
@@ -374,6 +436,8 @@ export const toggleLayerVisibility = (document: PixelDocument, layerId: string):
 });
 
 export const exportDocumentAsPng = (document: PixelDocument, scale = 16): void => {
+  // Keep exports within a 2048px edge to avoid oversized canvas allocations on iPad.
+  scale = Math.min(scale, Math.floor(2048 / Math.max(document.width, document.height)));
   const canvas = window.document.createElement("canvas");
   canvas.width = document.width * scale;
   canvas.height = document.height * scale;

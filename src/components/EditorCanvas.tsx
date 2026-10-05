@@ -1,324 +1,425 @@
-import { useEffect, useMemo, useRef, useState } from "react";
-import type { PixelDocument, PixelPoint, PixelRect, Tool } from "../lib/pixel-document";
-import { compositePixels, isPointInsideRect } from "../lib/pixel-document";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import type { PixelDocument, PixelPoint, PixelRect, PixelRun, Tool } from "../lib/pixel-document";
+import { compositePixels, getLinePoints, getPixelRuns, isPointInsideDocument, isPointInsideRect } from "../lib/pixel-document";
+import { fitCanvasView, pointToPixel, shouldPan, zoomCanvasView, type CanvasView, type ViewCommand } from "../lib/canvas-view";
 
 interface EditorCanvasProps {
   readonly activeColor: string;
   readonly document: PixelDocument;
   readonly isGridVisible: boolean;
-  readonly onDraw: (point: PixelPoint) => void;
+  readonly onDraw: (points: readonly PixelPoint[]) => void;
   readonly onEndStroke: () => void;
   readonly onFill: (point: PixelPoint) => void;
   readonly onMoveSelection: (rect: PixelRect, delta: PixelPoint) => void;
   readonly onPickColor: (point: PixelPoint) => void;
+  readonly onZoomChange: (zoom: number) => void;
   readonly tool: Tool;
-  readonly zoom: number;
+  readonly viewCommand: ViewCommand;
 }
 
-const transparentSquareSize = 12;
+function RunReadout({ label, runs }: { readonly label: string; readonly runs: readonly PixelRun[] }) {
+  return (
+    <div className="run-readout">
+      <span className="run-label">{label}</span>
+      <ol aria-label={`${label}, consecutive runs`} className="pixel-runs" tabIndex={runs.length ? 0 : undefined}>
+        {runs.map((run, index) => (
+          <li aria-label={`${run.count} ${run.color ?? "empty"} pixels`} className="pixel-run" key={index} title={`${run.count} ${run.color ?? "empty"} pixels`}>
+            <span aria-hidden="true">{run.count}</span>
+            <span aria-hidden="true" className="run-swatch" data-empty={run.color === null} style={run.color === null ? undefined : { background: run.color }} />
+          </li>
+        ))}
+      </ol>
+    </div>
+  );
+}
 
-export function EditorCanvas({
-  activeColor,
-  document,
-  isGridVisible,
-  onDraw,
-  onEndStroke,
-  onFill,
-  onMoveSelection,
-  onPickColor,
-  tool,
-  zoom,
-}: EditorCanvasProps) {
+function touchGesture(points: Iterable<PixelPoint>) {
+  const [first, second] = [...points];
+  if (!first) return null;
+  return second
+    ? { center: { x: (first.x + second.x) / 2, y: (first.y + second.y) / 2 }, distance: Math.hypot(first.x - second.x, first.y - second.y) }
+    : { center: first, distance: 0 };
+}
+
+export function EditorCanvas({ activeColor, document, isGridVisible, onDraw, onEndStroke, onFill, onMoveSelection, onPickColor, onZoomChange, tool, viewCommand }: EditorCanvasProps) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const imageRef = useRef<HTMLCanvasElement | null>(null);
+  const checkerRef = useRef<HTMLCanvasElement | null>(null);
+  const viewRef = useRef<CanvasView>({ x: 0, y: 0, scale: 16 });
   const [hoverPoint, setHoverPoint] = useState<PixelPoint | null>(null);
   const [selectionRect, setSelectionRect] = useState<PixelRect | null>(null);
   const [draftSelectionRect, setDraftSelectionRect] = useState<PixelRect | null>(null);
   const [moveDelta, setMoveDelta] = useState<PixelPoint>({ x: 0, y: 0 });
-  const isDrawingRef = useRef(false);
+  const draftRectRef = useRef<PixelRect | null>(null);
+  const moveDeltaRef = useRef<PixelPoint>({ x: 0, y: 0 });
+  const editPointerRef = useRef<number | null>(null);
+  const isStrokeActiveRef = useRef(false);
+  const lastDrawPointRef = useRef<PixelPoint | null>(null);
   const selectionStartRef = useRef<PixelPoint | null>(null);
-  const isMovingSelectionRef = useRef(false);
   const moveStartPointRef = useRef<PixelPoint | null>(null);
+  const panRef = useRef<{ id: number; point: PixelPoint } | null>(null);
+  const touchesRef = useRef(new Map<number, PixelPoint>());
+  const isSpacePressedRef = useRef(false);
+  const frameRef = useRef<number | null>(null);
+  const renderRef = useRef<() => void>(() => {});
   const composite = useMemo(() => compositePixels(document), [document]);
-  const canvasWidth = document.width * zoom;
-  const canvasHeight = document.height * zoom;
+  const inspectedPoint = hoverPoint && isPointInsideDocument(document, hoverPoint) ? hoverPoint : null;
+  const rowRuns = useMemo(() => inspectedPoint ? getPixelRuns(composite.slice(inspectedPoint.y * document.width, (inspectedPoint.y + 1) * document.width)) : [], [composite, document.width, inspectedPoint?.y]);
+  const columnRuns = useMemo(() => inspectedPoint ? getPixelRuns(Array.from({ length: document.height }, (_, y) => composite[y * document.width + inspectedPoint.x])) : [], [composite, document.height, document.width, inspectedPoint?.x]);
 
-  useEffect(() => {
-    setSelectionRect(null);
-    setDraftSelectionRect(null);
-    setMoveDelta({ x: 0, y: 0 });
-  }, [document.width, document.height, document.activeLayerId]);
-
-  useEffect(() => {
-    const canvas = canvasRef.current;
-
-    if (!canvas) {
-      return;
-    }
-
-    const context = canvas.getContext("2d");
-
-    if (!context) {
-      return;
-    }
-
-    const devicePixelRatio = window.devicePixelRatio || 1;
-    canvas.width = canvasWidth * devicePixelRatio;
-    canvas.height = canvasHeight * devicePixelRatio;
-    canvas.style.width = `${canvasWidth}px`;
-    canvas.style.height = `${canvasHeight}px`;
-
-    context.setTransform(devicePixelRatio, 0, 0, devicePixelRatio, 0, 0);
-    context.imageSmoothingEnabled = false;
-    context.clearRect(0, 0, canvasWidth, canvasHeight);
-
-    for (let y = 0; y < canvasHeight; y += transparentSquareSize) {
-      for (let x = 0; x < canvasWidth; x += transparentSquareSize) {
-        const isAlternate = (x / transparentSquareSize + y / transparentSquareSize) % 2 === 0;
-        context.fillStyle = isAlternate ? "rgba(244,240,232,0.08)" : "rgba(18,20,22,0.22)";
-        context.fillRect(x, y, transparentSquareSize, transparentSquareSize);
-      }
-    }
-
-    composite.forEach((color, pixelIndex) => {
-      if (!color) {
-        return;
-      }
-
-      const x = pixelIndex % document.width;
-      const y = Math.floor(pixelIndex / document.width);
-      context.fillStyle = color;
-      context.fillRect(x * zoom, y * zoom, zoom, zoom);
+  const requestRender = useCallback(() => {
+    if (frameRef.current !== null) return;
+    frameRef.current = requestAnimationFrame(() => {
+      frameRef.current = null;
+      renderRef.current();
     });
+  }, []);
 
-    if (isGridVisible && zoom >= 8) {
+  renderRef.current = () => {
+    const canvas = canvasRef.current;
+    const context = canvas?.getContext("2d");
+    if (!canvas || !context) return;
+    const { x, y, scale } = viewRef.current;
+    const width = canvas.clientWidth;
+    const height = canvas.clientHeight;
+    const dpr = window.devicePixelRatio || 1;
+    context.setTransform(dpr, 0, 0, dpr, 0, 0);
+    context.clearRect(0, 0, width, height);
+    context.imageSmoothingEnabled = false;
+    context.save();
+    context.beginPath();
+    context.rect(x, y, document.width * scale, document.height * scale);
+    context.clip();
+    if (checkerRef.current) {
+      const pattern = context.createPattern(checkerRef.current, "repeat");
+      if (pattern) {
+        context.fillStyle = pattern;
+        context.fillRect(x, y, document.width * scale, document.height * scale);
+      }
+    }
+    if (imageRef.current) context.drawImage(imageRef.current, x, y, document.width * scale, document.height * scale);
+    if (isGridVisible && scale >= 8) {
       context.strokeStyle = "rgba(244,240,232,0.12)";
       context.lineWidth = 1;
-
-      for (let x = 0; x <= document.width; x += 1) {
-        context.beginPath();
-        context.moveTo(x * zoom + 0.5, 0);
-        context.lineTo(x * zoom + 0.5, canvasHeight);
-        context.stroke();
+      context.beginPath();
+      const firstX = Math.max(0, Math.floor(-x / scale));
+      const lastX = Math.min(document.width, Math.ceil((width - x) / scale));
+      const firstY = Math.max(0, Math.floor(-y / scale));
+      const lastY = Math.min(document.height, Math.ceil((height - y) / scale));
+      for (let column = firstX; column <= lastX; column++) {
+        context.moveTo(x + column * scale, y);
+        context.lineTo(x + column * scale, y + document.height * scale);
       }
-
-      for (let y = 0; y <= document.height; y += 1) {
-        context.beginPath();
-        context.moveTo(0, y * zoom + 0.5);
-        context.lineTo(canvasWidth, y * zoom + 0.5);
-        context.stroke();
+      for (let row = firstY; row <= lastY; row++) {
+        context.moveTo(x, y + row * scale);
+        context.lineTo(x + document.width * scale, y + row * scale);
       }
+      context.stroke();
     }
-
-    const visibleSelectionRect = draftSelectionRect ?? selectionRect;
-    const visibleSelectionDelta = draftSelectionRect ? { x: 0, y: 0 } : moveDelta;
-
-    if (visibleSelectionRect) {
-      const selectionX = (visibleSelectionRect.x + visibleSelectionDelta.x) * zoom;
-      const selectionY = (visibleSelectionRect.y + visibleSelectionDelta.y) * zoom;
-
+    const selected = draftSelectionRect ?? selectionRect;
+    if (selected) {
+      const delta = draftSelectionRect ? { x: 0, y: 0 } : moveDelta;
       context.save();
       context.strokeStyle = "rgba(95,221,157,0.95)";
       context.lineWidth = 2;
       context.setLineDash([6, 4]);
-      context.strokeRect(
-        selectionX + 1,
-        selectionY + 1,
-        visibleSelectionRect.width * zoom - 2,
-        visibleSelectionRect.height * zoom - 2,
-      );
-      context.fillStyle = "rgba(95,221,157,0.08)";
-      context.fillRect(selectionX, selectionY, visibleSelectionRect.width * zoom, visibleSelectionRect.height * zoom);
+      context.strokeRect(x + (selected.x + delta.x) * scale, y + (selected.y + delta.y) * scale, selected.width * scale, selected.height * scale);
       context.restore();
     }
-
-    if (hoverPoint && tool !== "select") {
-      context.strokeStyle = tool === "eraser" ? "rgba(255,107,107,0.95)" : activeColor;
-      context.lineWidth = 2;
-      context.strokeRect(hoverPoint.x * zoom + 1, hoverPoint.y * zoom + 1, zoom - 2, zoom - 2);
+    if (inspectedPoint) {
+      context.strokeStyle = "rgba(95,221,157,0.75)";
+      context.lineWidth = 1;
+      context.strokeRect(x, y + inspectedPoint.y * scale, document.width * scale, scale);
+      context.strokeRect(x + inspectedPoint.x * scale, y, scale, document.height * scale);
+      if (tool !== "select" && tool !== "hand" && scale >= 4) {
+        context.strokeStyle = tool === "eraser" ? "rgba(255,107,107,0.95)" : activeColor;
+        context.lineWidth = 2;
+        context.strokeRect(x + inspectedPoint.x * scale, y + inspectedPoint.y * scale, scale, scale);
+      }
     }
-  }, [
-    activeColor,
-    canvasHeight,
-    canvasWidth,
-    composite,
-    document.height,
-    document.width,
-    draftSelectionRect,
-    hoverPoint,
-    isGridVisible,
-    moveDelta,
-    selectionRect,
-    tool,
-    zoom,
-  ]);
-
-  const createRectFromPoints = (startPoint: PixelPoint, endPoint: PixelPoint): PixelRect => {
-    const x = Math.min(startPoint.x, endPoint.x);
-    const y = Math.min(startPoint.y, endPoint.y);
-
-    return {
-      x,
-      y,
-      width: Math.abs(endPoint.x - startPoint.x) + 1,
-      height: Math.abs(endPoint.y - startPoint.y) + 1,
-    };
+    context.restore();
+    context.strokeStyle = "rgba(244,240,232,0.28)";
+    context.lineWidth = 1;
+    context.strokeRect(x, y, document.width * scale, document.height * scale);
   };
 
-  const clampSelectionDelta = (rect: PixelRect, delta: PixelPoint): PixelPoint => ({
-    x: Math.max(-rect.x, Math.min(document.width - rect.x - rect.width, delta.x)),
-    y: Math.max(-rect.y, Math.min(document.height - rect.y - rect.height, delta.y)),
-  });
+  useEffect(() => {
+    const image = window.document.createElement("canvas");
+    image.width = document.width;
+    image.height = document.height;
+    const context = image.getContext("2d");
+    if (context) {
+      composite.forEach((color, index) => {
+        if (!color) return;
+        context.fillStyle = color;
+        context.fillRect(index % document.width, Math.floor(index / document.width), 1, 1);
+      });
+    }
+    imageRef.current = image;
+    requestRender();
+  }, [composite, document.width, document.height, requestRender]);
 
-  const getPointFromEvent = (event: React.PointerEvent<HTMLCanvasElement>): PixelPoint | null => {
+  useEffect(() => {
     const canvas = canvasRef.current;
-
-    if (!canvas) {
-      return null;
+    if (!canvas) return;
+    const checker = window.document.createElement("canvas");
+    checker.width = checker.height = 24;
+    const context = checker.getContext("2d");
+    if (context) {
+      context.fillStyle = "#263336";
+      context.fillRect(0, 0, 24, 24);
+      context.fillStyle = "#344144";
+      context.fillRect(0, 0, 12, 12);
+      context.fillRect(12, 12, 12, 12);
     }
+    checkerRef.current = checker;
+    let isFirstMeasurement = true;
+    let previousWidth = 0;
+    let previousHeight = 0;
+    const observer = new ResizeObserver(() => {
+      const width = canvas.clientWidth;
+      const height = canvas.clientHeight;
+      if (!width || !height) return;
+      const dpr = window.devicePixelRatio || 1;
+      canvas.width = Math.round(width * dpr);
+      canvas.height = Math.round(height * dpr);
+      if (isFirstMeasurement) {
+        viewRef.current = fitCanvasView(document.width, document.height, width, height);
+        isFirstMeasurement = false;
+      } else {
+        viewRef.current = { ...viewRef.current, x: viewRef.current.x + (width - previousWidth) / 2, y: viewRef.current.y + (height - previousHeight) / 2 };
+      }
+      previousWidth = width;
+      previousHeight = height;
+      onZoomChange(viewRef.current.scale);
+      requestRender();
+    });
+    observer.observe(canvas);
+    return () => observer.disconnect();
+  }, [document.width, document.height, onZoomChange, requestRender]);
 
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    const anchor = { x: canvas.clientWidth / 2, y: canvas.clientHeight / 2 };
+    viewRef.current = viewCommand.action === "fit"
+      ? fitCanvasView(document.width, document.height, canvas.clientWidth, canvas.clientHeight)
+      : zoomCanvasView(viewRef.current, anchor, viewRef.current.scale * (viewCommand.action === "in" ? 1.25 : 0.8));
+    onZoomChange(viewRef.current.scale);
+    requestRender();
+  }, [viewCommand, document.width, document.height, onZoomChange, requestRender]);
+
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    let reportTimer: number | undefined;
+    const handleWheel = (event: WheelEvent) => {
+      event.preventDefault();
+      if (editPointerRef.current !== null) return;
+      const rect = canvas.getBoundingClientRect();
+      const multiplier = event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? canvas.clientHeight : 1;
+      viewRef.current = zoomCanvasView(viewRef.current, { x: event.clientX - rect.left, y: event.clientY - rect.top }, viewRef.current.scale * Math.exp(-event.deltaY * multiplier * 0.002));
+      setHoverPoint(null);
+      requestRender();
+      window.clearTimeout(reportTimer);
+      reportTimer = window.setTimeout(() => onZoomChange(viewRef.current.scale), 120);
+    };
+    canvas.addEventListener("wheel", handleWheel, { passive: false });
+    return () => {
+      canvas.removeEventListener("wheel", handleWheel);
+      window.clearTimeout(reportTimer);
+    };
+  }, [onZoomChange, requestRender]);
+
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if (event.code !== "Space") return;
+      if (event.type === "keyup") {
+        isSpacePressedRef.current = false;
+        return;
+      }
+      if (event.target instanceof HTMLInputElement || event.target instanceof HTMLSelectElement || (event.target instanceof HTMLElement && event.target.isContentEditable)) return;
+      isSpacePressedRef.current = true;
+      if (!(event.target instanceof HTMLButtonElement)) event.preventDefault();
+    };
+    const reset = () => { isSpacePressedRef.current = false; };
+    window.addEventListener("keydown", onKey);
+    window.addEventListener("keyup", onKey);
+    window.addEventListener("blur", reset);
+    return () => {
+      window.removeEventListener("keydown", onKey);
+      window.removeEventListener("keyup", onKey);
+      window.removeEventListener("blur", reset);
+      if (frameRef.current !== null) cancelAnimationFrame(frameRef.current);
+      frameRef.current = null;
+    };
+  }, []);
+
+  useEffect(() => {
+    setSelectionRect(null);
+    setDraftSelectionRect(null);
+    draftRectRef.current = null;
+    selectionStartRef.current = null;
+    moveStartPointRef.current = null;
+    setMoveDelta({ x: 0, y: 0 });
+    setHoverPoint(null);
+  }, [document.width, document.height, document.activeLayerId]);
+  useEffect(requestRender);
+
+  const localPoint = (event: { readonly clientX: number; readonly clientY: number }, canvas: HTMLCanvasElement): PixelPoint => {
     const rect = canvas.getBoundingClientRect();
-    const x = Math.floor(((event.clientX - rect.left) / rect.width) * document.width);
-    const y = Math.floor(((event.clientY - rect.top) / rect.height) * document.height);
-    const point = { x, y };
-
-    if (point.x < 0 || point.y < 0 || point.x >= document.width || point.y >= document.height) {
-      return null;
-    }
-
-    return point;
+    return { x: event.clientX - rect.left, y: event.clientY - rect.top };
   };
+  const pixelPoint = (event: { readonly clientX: number; readonly clientY: number }, canvas: HTMLCanvasElement): PixelPoint | null => {
+    const point = pointToPixel(viewRef.current, localPoint(event, canvas));
+    return isPointInsideDocument(document, point) ? point : null;
+  };
+  const inspect = (point: PixelPoint | null) => setHoverPoint((previous) => previous?.x === point?.x && previous?.y === point?.y ? previous : point);
 
   const handlePointerDown = (event: React.PointerEvent<HTMLCanvasElement>) => {
     event.preventDefault();
-    const point = getPointFromEvent(event);
-
-    if (!point) {
+    if (event.button !== 0 && event.button !== 1) return;
+    event.currentTarget.focus({ preventScroll: true });
+    event.currentTarget.setPointerCapture(event.pointerId);
+    if (event.pointerType === "touch") {
+      touchesRef.current.set(event.pointerId, localPoint(event, event.currentTarget));
       return;
     }
-
-    event.currentTarget.setPointerCapture(event.pointerId);
-    setHoverPoint(point);
-
+    if (editPointerRef.current !== null) return;
+    if (shouldPan(event.pointerType, tool, isSpacePressedRef.current, event.button)) {
+      panRef.current = { id: event.pointerId, point: localPoint(event, event.currentTarget) };
+      inspect(null);
+      return;
+    }
+    const point = pixelPoint(event, event.currentTarget);
+    if (!point) return;
+    inspect(point);
+    editPointerRef.current = event.pointerId;
     if (tool === "select") {
       if (selectionRect && isPointInsideRect(selectionRect, point)) {
-        isMovingSelectionRef.current = true;
         moveStartPointRef.current = point;
-        setMoveDelta({ x: 0, y: 0 });
-        return;
+        moveDeltaRef.current = { x: 0, y: 0 };
+        setMoveDelta(moveDeltaRef.current);
+      } else {
+        selectionStartRef.current = point;
+        draftRectRef.current = { ...point, width: 1, height: 1 };
+        setDraftSelectionRect(draftRectRef.current);
+        setSelectionRect(null);
       }
-
-      selectionStartRef.current = point;
-      setDraftSelectionRect(createRectFromPoints(point, point));
-      setSelectionRect(null);
-      setMoveDelta({ x: 0, y: 0 });
       return;
     }
-
-    if (tool === "picker") {
-      onPickColor(point);
-      return;
-    }
-
-    if (tool === "fill") {
-      onFill(point);
-      return;
-    }
-
-    isDrawingRef.current = true;
-    onDraw(point);
+    if (tool === "picker") { onPickColor(point); return; }
+    if (tool === "fill") { onFill(point); return; }
+    lastDrawPointRef.current = point;
+    isStrokeActiveRef.current = true;
+    onDraw([point]);
   };
 
   const handlePointerMove = (event: React.PointerEvent<HTMLCanvasElement>) => {
     event.preventDefault();
-    const point = getPointFromEvent(event);
-    setHoverPoint(point);
-
-    if (tool === "select" && point) {
-      const selectionStart = selectionStartRef.current;
-      const moveStartPoint = moveStartPointRef.current;
-
-      if (selectionStart) {
-        setDraftSelectionRect(createRectFromPoints(selectionStart, point));
-        return;
-      }
-
-      if (selectionRect && moveStartPoint && isMovingSelectionRef.current) {
-        setMoveDelta(
-          clampSelectionDelta(selectionRect, {
-            x: point.x - moveStartPoint.x,
-            y: point.y - moveStartPoint.y,
-          }),
-        );
-        return;
-      }
-    }
-
-    if (!point || !isDrawingRef.current) {
+    if (event.pointerType === "touch") {
+      if (!touchesRef.current.has(event.pointerId)) return;
+      const previous = touchGesture(touchesRef.current.values());
+      touchesRef.current.set(event.pointerId, localPoint(event, event.currentTarget));
+      const next = touchGesture(touchesRef.current.values());
+      // Pencil owns the view while drawing, so a resting palm cannot move the image.
+      if (editPointerRef.current !== null || !previous || !next) return;
+      const scaled = zoomCanvasView(viewRef.current, previous.center, previous.distance > 0 && next.distance > 0 ? viewRef.current.scale * next.distance / previous.distance : viewRef.current.scale);
+      viewRef.current = { ...scaled, x: scaled.x + next.center.x - previous.center.x, y: scaled.y + next.center.y - previous.center.y };
+      requestRender();
       return;
     }
-
-    onDraw(point);
+    if (panRef.current?.id === event.pointerId) {
+      const next = localPoint(event, event.currentTarget);
+      viewRef.current = { ...viewRef.current, x: viewRef.current.x + next.x - panRef.current.point.x, y: viewRef.current.y + next.y - panRef.current.point.y };
+      panRef.current = { id: event.pointerId, point: next };
+      requestRender();
+      return;
+    }
+    if (editPointerRef.current !== null && editPointerRef.current !== event.pointerId) return;
+    const point = pixelPoint(event, event.currentTarget);
+    inspect(point);
+    if (editPointerRef.current !== event.pointerId) return;
+    if (tool === "select" && point) {
+      const start = selectionStartRef.current;
+      if (start) {
+        draftRectRef.current = { x: Math.min(start.x, point.x), y: Math.min(start.y, point.y), width: Math.abs(start.x - point.x) + 1, height: Math.abs(start.y - point.y) + 1 };
+        setDraftSelectionRect(draftRectRef.current);
+      } else if (selectionRect && moveStartPointRef.current) {
+        moveDeltaRef.current = {
+          x: Math.max(-selectionRect.x, Math.min(document.width - selectionRect.x - selectionRect.width, point.x - moveStartPointRef.current.x)),
+          y: Math.max(-selectionRect.y, Math.min(document.height - selectionRect.y - selectionRect.height, point.y - moveStartPointRef.current.y)),
+        };
+        setMoveDelta(moveDeltaRef.current);
+      }
+      return;
+    }
+    if (!isStrokeActiveRef.current) return;
+    const samples = event.nativeEvent.getCoalescedEvents?.() ?? [event.nativeEvent];
+    const points: PixelPoint[] = [];
+    for (const sample of samples.length ? samples : [event.nativeEvent]) {
+      const next = pixelPoint(sample, event.currentTarget);
+      if (next) {
+        points.push(...getLinePoints(lastDrawPointRef.current ?? next, next));
+      }
+      lastDrawPointRef.current = next;
+    }
+    if (points.length) onDraw(points);
   };
 
   const handlePointerUp = (event: React.PointerEvent<HTMLCanvasElement>) => {
     event.preventDefault();
-
-    if (event.currentTarget.hasPointerCapture(event.pointerId)) {
-      event.currentTarget.releasePointerCapture(event.pointerId);
+    touchesRef.current.delete(event.pointerId);
+    if (event.currentTarget.hasPointerCapture(event.pointerId)) event.currentTarget.releasePointerCapture(event.pointerId);
+    if (panRef.current?.id === event.pointerId) panRef.current = null;
+    onZoomChange(viewRef.current.scale);
+    if (editPointerRef.current !== event.pointerId) return;
+    const isCancelled = event.type === "pointercancel" || event.type === "lostpointercapture";
+    editPointerRef.current = null;
+    if (isStrokeActiveRef.current) {
+      isStrokeActiveRef.current = false;
+      lastDrawPointRef.current = null;
+      onEndStroke();
     }
-
     if (tool === "select") {
-      const draftRect = draftSelectionRect;
-      const selectedRect = selectionRect;
-
-      if (draftRect) {
-        setSelectionRect(draftRect);
-        setDraftSelectionRect(null);
-        selectionStartRef.current = null;
-        return;
-      }
-
-      if (selectedRect && isMovingSelectionRef.current) {
-        if (moveDelta.x || moveDelta.y) {
-          onMoveSelection(selectedRect, moveDelta);
-          setSelectionRect({
-            ...selectedRect,
-            x: selectedRect.x + moveDelta.x,
-            y: selectedRect.y + moveDelta.y,
-          });
+      if (!isCancelled && draftRectRef.current) setSelectionRect(draftRectRef.current);
+      if (!isCancelled && selectionRect && moveStartPointRef.current) {
+        const delta = moveDeltaRef.current;
+        if (delta.x || delta.y) {
+          onMoveSelection(selectionRect, delta);
+          setSelectionRect({ ...selectionRect, x: selectionRect.x + delta.x, y: selectionRect.y + delta.y });
         }
-
-        isMovingSelectionRef.current = false;
-        moveStartPointRef.current = null;
-        setMoveDelta({ x: 0, y: 0 });
-        return;
       }
+      draftRectRef.current = null;
+      selectionStartRef.current = null;
+      moveStartPointRef.current = null;
+      setDraftSelectionRect(null);
+      setMoveDelta({ x: 0, y: 0 });
     }
+  };
 
-    if (!isDrawingRef.current) {
-      return;
-    }
-
-    isDrawingRef.current = false;
-    onEndStroke();
+  const handleKeyDown = (event: React.KeyboardEvent<HTMLCanvasElement>) => {
+    const directions: Record<string, PixelPoint> = { ArrowLeft: { x: -1, y: 0 }, ArrowRight: { x: 1, y: 0 }, ArrowUp: { x: 0, y: -1 }, ArrowDown: { x: 0, y: 1 } };
+    const direction = directions[event.key];
+    if (!direction) return;
+    event.preventDefault();
+    const point = inspectedPoint ?? { x: 0, y: 0 };
+    inspect({ x: Math.max(0, Math.min(document.width - 1, point.x + direction.x)), y: Math.max(0, Math.min(document.height - 1, point.y + direction.y)) });
   };
 
   return (
-    <div className="canvas-stage">
-      <div className="canvas-scroll-area">
-        <canvas
-          aria-label="Pixel art canvas"
-          className="pixel-canvas"
-          data-tool={tool}
-          draggable={false}
-          onPointerCancel={handlePointerUp}
-          onPointerDown={handlePointerDown}
-          onPointerLeave={() => setHoverPoint(null)}
-          onPointerMove={handlePointerMove}
-          onPointerUp={handlePointerUp}
-          ref={canvasRef}
-        />
+    <div className="canvas-stage" onPointerLeave={() => inspect(null)}>
+      <div className="canvas-viewport">
+        <canvas aria-label="Pixel art canvas" aria-describedby="canvas-inspection-hint" className="pixel-canvas" data-tool={tool} draggable={false}
+          onFocus={() => inspect(hoverPoint ?? { x: 0, y: 0 })} onKeyDown={handleKeyDown}
+          onPointerCancel={handlePointerUp} onLostPointerCapture={handlePointerUp} onPointerDown={handlePointerDown} onPointerMove={handlePointerMove} onPointerUp={handlePointerUp}
+          ref={canvasRef} tabIndex={0} />
       </div>
+      <section className="canvas-inspection" aria-label="Row and column inspection">
+        <p id="canvas-inspection-hint" className="inspection-hint">Pencil draws. Fingers pan. Pinch to zoom. Mouse: wheel to zoom, Space-drag to pan. Arrow keys inspect.</p>
+        <RunReadout label={inspectedPoint ? `Row ${inspectedPoint.y + 1} →` : "Row →"} runs={rowRuns} />
+        <RunReadout label={inspectedPoint ? `Column ${inspectedPoint.x + 1} ↓` : "Column ↓"} runs={columnRuns} />
+      </section>
     </div>
   );
 }

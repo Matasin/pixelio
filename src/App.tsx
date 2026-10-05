@@ -1,4 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { ChevronDown, ChevronUp } from "lucide-react";
+import type { ViewAction, ViewCommand } from "./lib/canvas-view";
 import { EditorCanvas } from "./components/EditorCanvas";
 import { InspectorPanel } from "./components/InspectorPanel";
 import { PalettePanel } from "./components/PalettePanel";
@@ -7,13 +9,14 @@ import {
   addLayer,
   clearActiveLayer,
   createPixelDocument,
-  drawPoint,
+  drawPoints,
   duplicateActiveLayer,
   exportDocumentAsPng,
   floodFill,
   moveActiveLayerSelection,
   pickCompositeColor,
   removeActiveLayer,
+  resizePixelDocument,
   setActiveLayer,
   toggleLayerVisibility,
   type PixelDocument,
@@ -24,9 +27,6 @@ import {
 import { loadSavedDocument, saveDocument } from "./lib/storage";
 
 const MAX_HISTORY_LENGTH = 60;
-const MIN_ZOOM = 8;
-const MAX_ZOOM = 28;
-const ZOOM_STEP = 2;
 
 function App() {
   const [pixelDocumentState, setPixelDocumentState] = useState<PixelDocument>(() => loadSavedDocument());
@@ -37,7 +37,8 @@ function App() {
   const [isGridVisible, setIsGridVisible] = useState(true);
   const [undoStack, setUndoStack] = useState<readonly PixelDocument[]>([]);
   const [redoStack, setRedoStack] = useState<readonly PixelDocument[]>([]);
-  const [newDocumentSize, setNewDocumentSize] = useState(32);
+  const [viewCommand, setViewCommand] = useState<ViewCommand>({ sequence: 0, action: "fit" });
+  const [isDockExpanded, setIsDockExpanded] = useState(false);
   const [status, setStatus] = useState("Autosaved locally");
   const pixelDocumentRef = useRef(pixelDocumentState);
   const historyAnchorRef = useRef<PixelDocument | null>(null);
@@ -49,8 +50,12 @@ function App() {
 
   useEffect(() => {
     const saveTimeout = window.setTimeout(() => {
-      saveDocument(pixelDocumentState);
-      setStatus("Autosaved locally");
+      try {
+        saveDocument(pixelDocumentState);
+        setStatus("Autosaved locally");
+      } catch {
+        setStatus("Local storage is full. Export PNG to keep your image.");
+      }
     }, 300);
 
     return () => window.clearTimeout(saveTimeout);
@@ -103,10 +108,10 @@ function App() {
   }, []);
 
   const handleDraw = useCallback(
-    (point: PixelPoint) => {
+    (points: readonly PixelPoint[]) => {
       beginStrokeHistory();
       const color = tool === "eraser" ? null : activeColor;
-      const nextDocument = drawPoint(pixelDocumentRef.current, point, color, brushSize);
+      const nextDocument = drawPoints(pixelDocumentRef.current, points, color, brushSize);
 
       if (nextDocument === pixelDocumentRef.current) {
         return;
@@ -173,16 +178,21 @@ function App() {
 
   const handleClear = () => commitInstantChange(clearActiveLayer(pixelDocumentRef.current));
 
+  const changeView = (action: ViewAction) => setViewCommand((current) => ({ sequence: current.sequence + 1, action }));
+
   const handleResetDocument = () => {
-    commitInstantChange(createPixelDocument(newDocumentSize, newDocumentSize));
-    setZoom(newDocumentSize <= 24 ? 22 : 16);
+    if (!window.confirm("Create a blank image? You can restore the current image with Undo.")) return;
+    const current = pixelDocumentRef.current;
+    commitInstantChange(createPixelDocument(current.width, current.height));
+    changeView("fit");
   };
 
-  const handleNewDocumentSizeChange = (size: number) => {
-    setNewDocumentSize(size);
-    commitInstantChange(createPixelDocument(size, size));
-    setZoom(size <= 24 ? 22 : size >= 64 ? 10 : 16);
-    setStatus(`${size} x ${size} canvas created`);
+  const handleResize = (width: number, height: number) => {
+    const current = pixelDocumentRef.current;
+    if ((width < current.width || height < current.height) && !window.confirm("Smaller dimensions crop the right and bottom edges of every layer. Continue? You can Undo this.")) return;
+    commitInstantChange(resizePixelDocument(current, width, height));
+    changeView("fit");
+    setStatus(`${width} x ${height} canvas resized`);
   };
 
   const handleAddLayer = () => commitInstantChange(addLayer(pixelDocumentRef.current));
@@ -191,8 +201,6 @@ function App() {
   const handleToggleLayerVisibility = (layerId: string) =>
     commitInstantChange(toggleLayerVisibility(pixelDocumentRef.current, layerId));
   const handleSelectLayer = (layerId: string) => replaceDocument(setActiveLayer(pixelDocumentRef.current, layerId));
-  const handleZoomIn = () => setZoom((currentZoom) => Math.min(MAX_ZOOM, currentZoom + ZOOM_STEP));
-  const handleZoomOut = () => setZoom((currentZoom) => Math.max(MIN_ZOOM, currentZoom - ZOOM_STEP));
 
   const handleExport = () => {
     exportDocumentAsPng(pixelDocumentRef.current);
@@ -213,8 +221,9 @@ function App() {
         onSelectTool={setTool}
         onToggleGrid={() => setIsGridVisible((isVisible) => !isVisible)}
         onUndo={handleUndo}
-        onZoomIn={handleZoomIn}
-        onZoomOut={handleZoomOut}
+        onFit={() => changeView("fit")}
+        onZoomIn={() => changeView("in")}
+        onZoomOut={() => changeView("out")}
         zoom={zoom}
       />
 
@@ -230,7 +239,8 @@ function App() {
             onMoveSelection={handleMoveSelection}
             onPickColor={handlePickColor}
             tool={tool}
-            zoom={zoom}
+            onZoomChange={setZoom}
+            viewCommand={viewCommand}
           />
           <footer className="statusbar">
             <span>{status}</span>
@@ -240,7 +250,14 @@ function App() {
           </footer>
         </section>
 
-        <section className="bottom-dock" aria-label="Editor controls">
+        <section className="controls-dock" aria-label="Editor controls">
+          <button aria-expanded={isDockExpanded} aria-controls="dock-panels" className="dock-toggle" onClick={() => setIsDockExpanded((isExpanded) => !isExpanded)} type="button">
+            <span className="dock-color" style={{ background: activeColor }} aria-hidden="true" />
+            <span>Color, brush & layers</span>
+            <span className="muted-value">{pixelDocumentState.width} x {pixelDocumentState.height}</span>
+            {isDockExpanded ? <ChevronDown /> : <ChevronUp />}
+          </button>
+          <div id="dock-panels" className="bottom-dock" hidden={!isDockExpanded}>
           <PalettePanel
             activeColor={activeColor}
             brushSize={brushSize}
@@ -250,14 +267,14 @@ function App() {
 
           <InspectorPanel
             document={pixelDocumentState}
-            newDocumentSize={newDocumentSize}
             onAddLayer={handleAddLayer}
             onDuplicateLayer={handleDuplicateLayer}
-            onNewDocumentSizeChange={handleNewDocumentSizeChange}
+            onResize={handleResize}
             onRemoveLayer={handleRemoveLayer}
             onSelectLayer={handleSelectLayer}
             onToggleLayerVisibility={handleToggleLayerVisibility}
           />
+          </div>
         </section>
       </section>
     </main>

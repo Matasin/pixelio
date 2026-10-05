@@ -1,31 +1,38 @@
 import { Copy, Eye, EyeOff, Layers, Plus, Trash2 } from "lucide-react";
+import { useEffect, useState } from "react";
 import type { PixelDocument } from "../lib/pixel-document";
-import { countPaintedPixels } from "../lib/pixel-document";
+import { countPaintedPixels, MAX_CANVAS_SIZE } from "../lib/pixel-document";
 
 interface InspectorPanelProps {
   readonly document: PixelDocument;
-  readonly newDocumentSize: number;
   readonly onAddLayer: () => void;
   readonly onDuplicateLayer: () => void;
-  readonly onNewDocumentSizeChange: (size: number) => void;
+  readonly onResize: (width: number, height: number) => void;
   readonly onRemoveLayer: () => void;
   readonly onSelectLayer: (layerId: string) => void;
   readonly onToggleLayerVisibility: (layerId: string) => void;
 }
 
-const canvasSizes = [16, 24, 32, 48, 64] as const;
+const canvasSizes = [16, 32, 64, 128, 256, 512] as const;
 
 export function InspectorPanel({
   document,
-  newDocumentSize,
   onAddLayer,
   onDuplicateLayer,
-  onNewDocumentSizeChange,
+  onResize,
   onRemoveLayer,
   onSelectLayer,
   onToggleLayerVisibility,
 }: InspectorPanelProps) {
   const paintedPixels = countPaintedPixels(document);
+  const [width, setWidth] = useState(String(document.width));
+  const [height, setHeight] = useState(String(document.height));
+  const [sizeError, setSizeError] = useState("");
+  useEffect(() => {
+    setWidth(String(document.width));
+    setHeight(String(document.height));
+    setSizeError("");
+  }, [document.width, document.height]);
 
   return (
     <aside className="panel panel-right" aria-label="Document settings">
@@ -48,19 +55,38 @@ export function InspectorPanel({
           </div>
         </dl>
 
-        <label className="select-label">
-          <span>Canvas size</span>
-          <select
-            onChange={(event) => onNewDocumentSizeChange(Number(event.target.value))}
-            value={newDocumentSize}
-          >
+        <form className="resize-form" onSubmit={(event) => {
+          event.preventDefault();
+          const dimensions = [Number(width), Number(height)];
+          if (!dimensions.every((size) => Number.isInteger(size) && size >= 1 && size <= MAX_CANVAS_SIZE)) {
+            setSizeError(`Enter whole numbers from 1 to ${MAX_CANVAS_SIZE}.`);
+            return;
+          }
+          setSizeError("");
+          onResize(dimensions[0], dimensions[1]);
+        }} noValidate>
+          <label className="select-label">
+            <span>Size preset</span>
+            <select onChange={(event) => {
+              if (!event.target.value) return;
+              setWidth(event.target.value);
+              setHeight(event.target.value);
+            }} value={width === height && canvasSizes.some((size) => String(size) === width) ? width : ""}>
+              <option value="">Custom</option>
             {canvasSizes.map((size) => (
               <option key={size} value={size}>
                 {size} x {size}
               </option>
             ))}
-          </select>
-        </label>
+            </select>
+          </label>
+          <div className="resize-dimensions">
+            <label className="select-label"><span>Width</span><input aria-describedby="resize-feedback" aria-invalid={Boolean(sizeError)} inputMode="numeric" type="number" min="1" max={MAX_CANVAS_SIZE} step="1" value={width} onChange={(event) => setWidth(event.target.value)} /></label>
+            <label className="select-label"><span>Height</span><input aria-describedby="resize-feedback" aria-invalid={Boolean(sizeError)} inputMode="numeric" type="number" min="1" max={MAX_CANVAS_SIZE} step="1" value={height} onChange={(event) => setHeight(event.target.value)} /></label>
+          </div>
+          <p id="resize-feedback" className="resize-feedback" role={sizeError ? "alert" : undefined}>{sizeError || "1-512 px per side. Keeps pixels at the top left."}</p>
+          <button className="secondary-button" type="submit">Resize canvas</button>
+        </form>
       </section>
 
       <section className="panel-section">

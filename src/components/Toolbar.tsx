@@ -5,6 +5,8 @@ import {
   Eye,
   EyeOff,
   Grid2X2,
+  Hand,
+  Maximize,
   PaintBucket,
   Pencil,
   Pipette,
@@ -25,6 +27,7 @@ interface ToolbarProps {
   readonly isGridVisible: boolean;
   readonly onClear: () => void;
   readonly onExport: () => void;
+  readonly onFit: () => void;
   readonly onRedo: () => void;
   readonly onResetDocument: () => void;
   readonly onSelectTool: (tool: Tool) => void;
@@ -47,6 +50,7 @@ const toolActions: readonly ToolAction[] = [
   { id: "fill", label: "Fill", icon: PaintBucket },
   { id: "picker", label: "Pick color", icon: Pipette },
   { id: "select", label: "Select and move", icon: Scan },
+  { id: "hand", label: "Pan canvas", icon: Hand },
 ];
 
 export function Toolbar({
@@ -56,6 +60,7 @@ export function Toolbar({
   isGridVisible,
   onClear,
   onExport,
+  onFit,
   onRedo,
   onResetDocument,
   onSelectTool,
@@ -121,9 +126,12 @@ export function Toolbar({
         <button aria-label="Zoom out" className="icon-button" onClick={onZoomOut} title="Zoom out" type="button">
           <ZoomOut />
         </button>
-        <span className="zoom-readout">{zoom}x</span>
+        <span className="zoom-readout">{Number(zoom.toFixed(1))}x</span>
         <button aria-label="Zoom in" className="icon-button" onClick={onZoomIn} title="Zoom in" type="button">
           <ZoomIn />
+        </button>
+        <button aria-label="Fit canvas" className="icon-button" onClick={onFit} title="Fit canvas" type="button">
+          <Maximize />
         </button>
         <button
           aria-label={isGridVisible ? "Hide grid" : "Show grid"}
@@ -146,9 +154,9 @@ export function Toolbar({
         <button aria-label="New document" className="icon-button" onClick={onResetDocument} title="New document" type="button">
           <RotateCcw />
         </button>
-        <button className="primary-button" onClick={onExport} type="button">
+        <button aria-label="Export PNG" className="primary-button" onClick={onExport} type="button">
           <Download />
-          Export PNG
+          <span className="export-label">Export PNG</span>
         </button>
       </div>
     </header>

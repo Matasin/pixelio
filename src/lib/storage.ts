@@ -1,5 +1,5 @@
 import type { PixelDocument, PixelLayer } from "./pixel-document";
-import { createPixelDocument } from "./pixel-document";
+import { createPixelDocument, MAX_CANVAS_SIZE } from "./pixel-document";
 
 const STORAGE_KEY = "pixelio.document.v1";
 
@@ -37,10 +37,12 @@ export const loadSavedDocument = (): PixelDocument => {
     if (
       typeof width !== "number" ||
       typeof height !== "number" ||
-      width < 8 ||
-      height < 8 ||
-      width > 128 ||
-      height > 128 ||
+      !Number.isInteger(width) ||
+      !Number.isInteger(height) ||
+      width < 1 ||
+      height < 1 ||
+      width > MAX_CANVAS_SIZE ||
+      height > MAX_CANVAS_SIZE ||
       !Array.isArray(layers) ||
       !layers.length ||
       typeof activeLayerId !== "string" ||

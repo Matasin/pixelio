@@ -25,10 +25,16 @@
   box-sizing: border-box;
 }
 
+html, body, #root {
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+}
+
 body {
   margin: 0;
   min-width: 320px;
-  min-height: 100vh;
+  min-height: 0;
   background:
     radial-gradient(circle at 20% 0%, oklch(26% 0.035 178 / 0.28), transparent 36rem),
     linear-gradient(135deg, var(--surface-0), oklch(16% 0.012 250));
@@ -38,7 +44,7 @@ body,
 .app-shell,
 .editor-layout,
 .canvas-stage,
-.canvas-scroll-area,
+.canvas-viewport,
 .pixel-canvas {
   user-select: none;
   -webkit-user-select: none;
@@ -55,9 +61,11 @@ button {
 }
 
 .app-shell {
+  height: 100dvh;
+  overflow: hidden;
   display: grid;
   grid-template-rows: auto minmax(0, 1fr);
-  min-height: 100vh;
+  min-height: 0;
 }
 
 .topbar {
@@ -69,9 +77,9 @@ button {
   border-bottom: 1px solid var(--border-soft);
   background: oklch(19% 0.012 210 / 0.94);
   backdrop-filter: blur(18px);
-  position: sticky;
-  top: 0;
-  z-index: 5;
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  flex-shrink: 0;
 }
 
 .brand-block {
@@ -111,8 +119,9 @@ button {
 .toolbar-group {
   display: flex;
   align-items: center;
-  gap: 0.35rem;
-  padding: 0.35rem;
+  gap: 0.25rem;
+  padding: 0.25rem;
+  flex: 0 0 auto;
   border: 1px solid var(--border-soft);
   border-radius: 0.5rem;
   background: var(--surface-1);
@@ -129,7 +138,7 @@ button {
   align-items: center;
   justify-content: center;
   gap: 0.5rem;
-  min-height: 2.25rem;
+  min-height: 2.75rem;
   border-radius: 0.45rem;
   color: var(--text-strong);
   background: transparent;
@@ -143,8 +152,8 @@ button {
 
 .icon-button {
   position: relative;
-  width: 2.25rem;
-  min-width: 2.25rem;
+  width: 2.75rem;
+  min-width: 2.75rem;
 }
 
 .primary-button,
@@ -228,7 +237,9 @@ button {
 
 .bottom-dock {
   display: grid;
-  grid-template-columns: minmax(20rem, 0.85fr) minmax(28rem, 1.15fr);
+  grid-template-columns: minmax(0, 0.85fr) minmax(0, 1.15fr);
+  max-height: min(38dvh, 23rem);
+  overflow: auto;
   min-height: 0;
   border-top: 1px solid var(--border-soft);
   background: oklch(19% 0.012 210 / 0.9);
@@ -381,37 +392,32 @@ button {
 
 .canvas-stage {
   display: grid;
+  grid-template-rows: minmax(0, 1fr) auto;
+  gap: 0.5rem;
+  min-width: 0;
   min-height: 0;
-  padding: 1.25rem;
-  place-items: center;
+  padding: 0.75rem;
 }
 
-.canvas-scroll-area {
-  max-width: 100%;
-  max-height: calc(100vh - 22rem);
-  padding: 1.25rem;
+.canvas-viewport {
+  width: 100%;
+  height: 100%;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
   border: 1px solid var(--border-soft);
   border-radius: 0.7rem;
-  background:
-    linear-gradient(45deg, oklch(23% 0.012 210) 25%, transparent 25%),
-    linear-gradient(-45deg, oklch(23% 0.012 210) 25%, transparent 25%),
-    linear-gradient(45deg, transparent 75%, oklch(23% 0.012 210) 75%),
-    linear-gradient(-45deg, transparent 75%, oklch(23% 0.012 210) 75%),
-    var(--surface-1);
-  background-position:
-    0 0,
-    0 0.5rem,
-    0.5rem -0.5rem,
-    -0.5rem 0;
-  background-size: 1rem 1rem;
-  box-shadow: var(--shadow);
-  overflow: auto;
+  background: var(--surface-1);
+  touch-action: none;
+  overscroll-behavior: none;
 }
 
 .pixel-canvas {
   display: block;
-  border: 1px solid oklch(64% 0.04 210 / 0.36);
-  background: var(--surface-2);
+  width: 100%;
+  height: 100%;
+  border: 0;
+  background: transparent;
   cursor: crosshair;
   image-rendering: pixelated;
   touch-action: none;
@@ -419,6 +425,68 @@ button {
 
 .pixel-canvas[data-tool="select"] {
   cursor: crosshair;
+}
+
+.pixel-canvas:focus-visible,
+.pixel-runs:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 3px;
+}
+
+.canvas-inspection {
+  width: 100%;
+  min-width: 0;
+  color: var(--text-strong);
+  font-size: 0.78rem;
+}
+
+.inspection-hint {
+  margin: 0 0 0.15rem;
+  color: var(--text-muted);
+  line-height: 1.5;
+}
+
+.run-readout {
+  display: grid;
+  grid-template-columns: 6.5rem minmax(0, 1fr);
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.run-label {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.pixel-runs {
+  display: flex;
+  gap: 0.85rem;
+  min-height: 2.75rem;
+  margin: 0;
+  padding: 0.25rem 0;
+  list-style: none;
+  overflow-x: auto;
+}
+
+.pixel-run {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 0.3rem;
+  font-family: ui-monospace, monospace;
+  font-variant-numeric: tabular-nums;
+}
+
+.run-swatch {
+  width: 1rem;
+  height: 1rem;
+  border: 1px solid var(--border-soft);
+  border-radius: 0.15rem;
+  box-shadow: inset 0 0 0 1px oklch(93% 0.01 82 / 0.12);
+}
+
+.run-swatch[data-empty="true"] {
+  background: repeating-conic-gradient(var(--surface-3) 0% 25%, var(--surface-1) 0% 50%) 0 0 / 0.5rem 0.5rem;
 }
 
 .statusbar {
@@ -486,7 +554,7 @@ button {
 
 .layer-row {
   display: grid;
-  grid-template-columns: 2.25rem minmax(0, 1fr);
+  grid-template-columns: 2.75rem minmax(0, 1fr);
   gap: 0.35rem;
   padding: 0.35rem;
   border: 1px solid var(--border-soft);
@@ -523,7 +591,13 @@ button {
 
 @media (max-width: 1120px) {
   .topbar {
-    flex-wrap: wrap;
+    gap: 0.4rem;
+    min-height: 3.5rem;
+    padding: 0.4rem;
+  }
+
+  .brand-block {
+    display: none;
   }
 
   .toolbar-group-push {
@@ -535,7 +609,7 @@ button {
   }
 
   .bottom-dock {
-    grid-template-columns: 1fr;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
   .bottom-dock .panel-left {
@@ -559,7 +633,7 @@ button {
 
 @media (max-width: 760px) {
   .topbar {
-    align-items: flex-start;
+    align-items: center;
   }
 
   .brand-block {
@@ -585,15 +659,155 @@ button {
     padding: 0.75rem;
   }
 
-  .canvas-scroll-area {
-    max-height: 62vh;
-    padding: 0.75rem;
+  .canvas-viewport {
     border-radius: 0.5rem;
   }
 
+  .bottom-dock {
+    grid-template-columns: 1fr;
+  }
+
+  .export-label {
+    display: none;
+  }
+
+  .brand-block {
+    display: none;
+  }
+
+  .inspection-hint {
+    display: none;
+  }
+
   .statusbar {
-    align-items: flex-start;
-    flex-direction: column;
-    padding: 0.65rem 0.9rem;
+    min-height: 1.8rem;
+    padding: 0.25rem 0.75rem;
+  }
+}
+
+.bottom-dock[hidden] {
+  display: none;
+}
+
+.controls-dock {
+  min-width: 0;
+  background: var(--surface-1);
+  padding-bottom: env(safe-area-inset-bottom);
+}
+
+.dock-toggle {
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+  width: 100%;
+  min-height: 2.75rem;
+  padding: 0.45rem 1rem;
+  border-top: 1px solid var(--border-soft);
+  color: var(--text-strong);
+  background: var(--surface-1);
+  text-align: left;
+  cursor: pointer;
+}
+
+.dock-toggle:hover {
+  background: var(--surface-2);
+}
+
+.dock-toggle:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -3px;
+}
+
+.dock-toggle .muted-value {
+  margin-left: auto;
+}
+
+.dock-toggle svg {
+  width: 1.1rem;
+  height: 1.1rem;
+}
+
+.dock-color {
+  width: 1.2rem;
+  height: 1.2rem;
+  flex: 0 0 auto;
+  border: 1px solid var(--border-soft);
+  border-radius: 0.2rem;
+}
+
+.resize-form {
+  display: grid;
+  gap: 0.55rem;
+}
+
+.resize-dimensions {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.6rem;
+}
+
+.resize-dimensions input {
+  width: 100%;
+  min-height: 2.75rem;
+  padding: 0 0.65rem;
+  border: 1px solid var(--border-soft);
+  border-radius: 0.45rem;
+  background: var(--surface-1);
+  color: var(--text-strong);
+  font-size: 1rem;
+}
+
+.resize-feedback {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: 0.78rem;
+}
+
+.resize-feedback[role="alert"] {
+  color: var(--danger);
+}
+
+.resize-dimensions input:focus-visible,
+.select-label select:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.pixel-canvas[data-tool="hand"] {
+  cursor: grab;
+}
+
+.pixel-canvas[data-tool="hand"]:active {
+  cursor: grabbing;
+}
+
+@media (max-width: 900px) {
+  .toolbar-group {
+    gap: 0;
+    padding: 0.125rem;
+  }
+
+  .export-label {
+    display: none;
+  }
+
+  .toolbar-group .primary-button {
+    width: 2.75rem;
+    padding: 0;
+  }
+}
+
+@media (pointer: coarse) {
+  .swatch-button {
+    min-height: 2.75rem;
+  }
+
+  .select-label select {
+    min-height: 2.75rem;
+    font-size: 1rem;
+  }
+
+  .swatch-grid {
+    grid-template-columns: repeat(4, minmax(2.75rem, 1fr));
   }
 }
