@@ -1,7 +1,8 @@
+import { useEffect, useState } from "react";
+import { ChevronDown, ChevronUp } from "lucide-react";
+
 interface PalettePanelProps {
   readonly activeColor: string;
-  readonly brushSize: number;
-  readonly onBrushSizeChange: (brushSize: number) => void;
   readonly onColorChange: (color: string) => void;
 }
 
@@ -24,66 +25,56 @@ const defaultPalette = [
   "#ffd166",
 ] as const;
 
-export function PalettePanel({
-  activeColor,
-  brushSize,
-  onBrushSizeChange,
-  onColorChange,
-}: PalettePanelProps) {
+export function PalettePanel({ activeColor, onColorChange }: PalettePanelProps) {
+  const [isColorExpanded, setIsColorExpanded] = useState(false);
+  const [hexColor, setHexColor] = useState(activeColor.toUpperCase());
+  const [colorError, setColorError] = useState("");
+
+  useEffect(() => {
+    setHexColor(activeColor.toUpperCase());
+    setColorError("");
+  }, [activeColor]);
+
   return (
-    <aside className="panel panel-left" aria-label="Tool settings">
-      <section className="panel-section palette-section">
-        <div className="section-heading">
-          <h2>Color</h2>
-          <span className="muted-value">{activeColor.toUpperCase()}</span>
-        </div>
-
-        <div className="active-color-row">
-          <span className="active-color-preview" style={{ backgroundColor: activeColor }} />
-          <label className="color-input-label">
-            <span>Custom color</span>
-            <input
-              aria-label="Active color"
-              onChange={(event) => onColorChange(event.target.value)}
-              type="color"
-              value={activeColor}
-            />
-          </label>
-        </div>
-
-        <div className="swatch-grid" aria-label="Color palette">
+    <section className="palette-controls" aria-label="Colors">
+      <div className="palette-bar">
+        <button aria-label="Custom color" aria-expanded={isColorExpanded} aria-controls="custom-color-controls" className="custom-color-toggle" onClick={() => setIsColorExpanded((isExpanded) => !isExpanded)} title={`Custom color: ${activeColor.toUpperCase()}`} type="button">
+          <span className="dock-color" style={{ backgroundColor: activeColor }} aria-hidden="true" />
+          {isColorExpanded ? <ChevronUp /> : <ChevronDown />}
+        </button>
+        <div className="quick-palette" aria-label="Color palette">
           {defaultPalette.map((color) => (
-            <button
-              aria-label={`Use ${color}`}
-              aria-pressed={activeColor.toLowerCase() === color.toLowerCase()}
-              className="swatch-button"
-              data-active={activeColor.toLowerCase() === color.toLowerCase()}
-              key={color}
-              onClick={() => onColorChange(color)}
-              style={{ backgroundColor: color }}
-              title={color}
-              type="button"
-            />
+            <button aria-label={`Use ${color}`} aria-pressed={activeColor.toLowerCase() === color} className="swatch-button" data-active={activeColor.toLowerCase() === color} key={color} onClick={() => onColorChange(color)} title={color} type="button">
+              <span style={{ backgroundColor: color }} aria-hidden="true" />
+            </button>
           ))}
         </div>
-      </section>
-
-      <section className="panel-section brush-section">
-        <div className="section-heading">
-          <h2>Brush</h2>
-          <span className="muted-value">{brushSize}px</span>
-        </div>
-        <label className="range-label">
-          <span>Size</span>
-          <input
-            max="8"
-            min="1"
-            onChange={(event) => onBrushSizeChange(Number(event.target.value))}
-            type="range"
-            value={brushSize}
-          />
-        </label>
-      </section>
-    </aside>
+      </div>
+      {isColorExpanded && (
+        <form id="custom-color-controls" className="custom-color-controls" aria-label="Custom color settings" onSubmit={(event) => {
+          event.preventDefault();
+          const color = hexColor.trim();
+          if (!/^#?[0-9a-f]{6}$/i.test(color)) {
+            setColorError("Enter 6 hex digits, e.g. #005F69.");
+            return;
+          }
+          setColorError("");
+          const normalizedColor = `#${color.replace(/^#/, "")}`.toLowerCase();
+          setHexColor(normalizedColor.toUpperCase());
+          onColorChange(normalizedColor);
+        }} noValidate>
+          <label className="color-input-label">
+            <span>Color picker</span>
+            <input aria-label="Active color" type="color" value={activeColor} onChange={(event) => onColorChange(event.target.value)} />
+          </label>
+          <label className="select-label">
+            <span>Hex color</span>
+            <input aria-describedby={colorError ? "color-feedback" : undefined} aria-invalid={Boolean(colorError)} autoCapitalize="off" autoComplete="off" spellCheck={false} type="text" value={hexColor} onChange={(event) => setHexColor(event.target.value)} />
+          </label>
+          <button className="secondary-button" type="submit">Apply color</button>
+          {colorError && <p id="color-feedback" className="resize-feedback" role="alert">{colorError}</p>}
+        </form>
+      )}
+    </section>
   );
 }

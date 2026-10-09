@@ -25,7 +25,10 @@ _Avoid_: Color total, which combines separated occurrences of a color.
 
 - On iPad, Apple Pencil edits pixels and fingers move the view; two fingers also change magnification.
 - Mouse input edits pixels; Space-drag or the Hand tool moves the view.
+- The Inspect tool reads a clicked pixel's row and column without editing. Its selection remains after pointer release, pan, zoom, and tool changes; resizing clears it. Row and column highlights are visible only in Inspect.
+- Quick colors remain visible with brush and layer controls collapsed. The custom color control accepts six hex digits, with or without a leading #.
 - Resizing supports independent width and height up to 512 pixels. Cropping requires confirmation and can be undone.
+- Canvas dimensions are edited from the toolbar. Text inputs allow selection independently of canvas gestures.
 
 ## Relationships
 

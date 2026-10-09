@@ -4,7 +4,6 @@ import { compositePixels, getLinePoints, getPixelRuns, isPointInsideDocument, is
 import { fitCanvasView, pointToPixel, shouldPan, zoomCanvasView, type CanvasView, type ViewCommand } from "../lib/canvas-view";
 
 interface EditorCanvasProps {
-  readonly activeColor: string;
   readonly document: PixelDocument;
   readonly isGridVisible: boolean;
   readonly onDraw: (points: readonly PixelPoint[]) => void;
@@ -41,12 +40,12 @@ function touchGesture(points: Iterable<PixelPoint>) {
     : { center: first, distance: 0 };
 }
 
-export function EditorCanvas({ activeColor, document, isGridVisible, onDraw, onEndStroke, onFill, onMoveSelection, onPickColor, onZoomChange, tool, viewCommand }: EditorCanvasProps) {
+export function EditorCanvas({ document, isGridVisible, onDraw, onEndStroke, onFill, onMoveSelection, onPickColor, onZoomChange, tool, viewCommand }: EditorCanvasProps) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const imageRef = useRef<HTMLCanvasElement | null>(null);
   const checkerRef = useRef<HTMLCanvasElement | null>(null);
   const viewRef = useRef<CanvasView>({ x: 0, y: 0, scale: 16 });
-  const [hoverPoint, setHoverPoint] = useState<PixelPoint | null>(null);
+  const [inspectionPoint, setInspectionPoint] = useState<PixelPoint | null>(null);
   const [selectionRect, setSelectionRect] = useState<PixelRect | null>(null);
   const [draftSelectionRect, setDraftSelectionRect] = useState<PixelRect | null>(null);
   const [moveDelta, setMoveDelta] = useState<PixelPoint>({ x: 0, y: 0 });
@@ -63,7 +62,8 @@ export function EditorCanvas({ activeColor, document, isGridVisible, onDraw, onE
   const frameRef = useRef<number | null>(null);
   const renderRef = useRef<() => void>(() => {});
   const composite = useMemo(() => compositePixels(document), [document]);
-  const inspectedPoint = hoverPoint && isPointInsideDocument(document, hoverPoint) ? hoverPoint : null;
+  const isInspecting = tool === "inspect";
+  const inspectedPoint = isInspecting && inspectionPoint && isPointInsideDocument(document, inspectionPoint) ? inspectionPoint : null;
   const rowRuns = useMemo(() => inspectedPoint ? getPixelRuns(composite.slice(inspectedPoint.y * document.width, (inspectedPoint.y + 1) * document.width)) : [], [composite, document.width, inspectedPoint?.y]);
   const columnRuns = useMemo(() => inspectedPoint ? getPixelRuns(Array.from({ length: document.height }, (_, y) => composite[y * document.width + inspectedPoint.x])) : [], [composite, document.height, document.width, inspectedPoint?.x]);
 
@@ -131,8 +131,8 @@ export function EditorCanvas({ activeColor, document, isGridVisible, onDraw, onE
       context.lineWidth = 1;
       context.strokeRect(x, y + inspectedPoint.y * scale, document.width * scale, scale);
       context.strokeRect(x + inspectedPoint.x * scale, y, scale, document.height * scale);
-      if (tool !== "select" && tool !== "hand" && scale >= 4) {
-        context.strokeStyle = tool === "eraser" ? "rgba(255,107,107,0.95)" : activeColor;
+      if (scale >= 4) {
+        context.strokeStyle = "rgba(95,221,157,0.95)";
         context.lineWidth = 2;
         context.strokeRect(x + inspectedPoint.x * scale, y + inspectedPoint.y * scale, scale, scale);
       }
@@ -219,7 +219,6 @@ export function EditorCanvas({ activeColor, document, isGridVisible, onDraw, onE
       const rect = canvas.getBoundingClientRect();
       const multiplier = event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? canvas.clientHeight : 1;
       viewRef.current = zoomCanvasView(viewRef.current, { x: event.clientX - rect.left, y: event.clientY - rect.top }, viewRef.current.scale * Math.exp(-event.deltaY * multiplier * 0.002));
-      setHoverPoint(null);
       requestRender();
       window.clearTimeout(reportTimer);
       reportTimer = window.setTimeout(() => onZoomChange(viewRef.current.scale), 120);
@@ -262,8 +261,10 @@ export function EditorCanvas({ activeColor, document, isGridVisible, onDraw, onE
     selectionStartRef.current = null;
     moveStartPointRef.current = null;
     setMoveDelta({ x: 0, y: 0 });
-    setHoverPoint(null);
   }, [document.width, document.height, document.activeLayerId]);
+  useEffect(() => {
+    setInspectionPoint(null);
+  }, [document.width, document.height]);
   useEffect(requestRender);
 
   const localPoint = (event: { readonly clientX: number; readonly clientY: number }, canvas: HTMLCanvasElement): PixelPoint => {
@@ -274,7 +275,7 @@ export function EditorCanvas({ activeColor, document, isGridVisible, onDraw, onE
     const point = pointToPixel(viewRef.current, localPoint(event, canvas));
     return isPointInsideDocument(document, point) ? point : null;
   };
-  const inspect = (point: PixelPoint | null) => setHoverPoint((previous) => previous?.x === point?.x && previous?.y === point?.y ? previous : point);
+  const inspect = (point: PixelPoint) => setInspectionPoint((previous) => previous?.x === point.x && previous?.y === point.y ? previous : point);
 
   const handlePointerDown = (event: React.PointerEvent<HTMLCanvasElement>) => {
     event.preventDefault();
@@ -288,12 +289,11 @@ export function EditorCanvas({ activeColor, document, isGridVisible, onDraw, onE
     if (editPointerRef.current !== null) return;
     if (shouldPan(event.pointerType, tool, isSpacePressedRef.current, event.button)) {
       panRef.current = { id: event.pointerId, point: localPoint(event, event.currentTarget) };
-      inspect(null);
       return;
     }
     const point = pixelPoint(event, event.currentTarget);
     if (!point) return;
-    inspect(point);
+    if (isInspecting) { inspect(point); return; }
     editPointerRef.current = event.pointerId;
     if (tool === "select") {
       if (selectionRect && isPointInsideRect(selectionRect, point)) {
@@ -338,7 +338,6 @@ export function EditorCanvas({ activeColor, document, isGridVisible, onDraw, onE
     }
     if (editPointerRef.current !== null && editPointerRef.current !== event.pointerId) return;
     const point = pixelPoint(event, event.currentTarget);
-    inspect(point);
     if (editPointerRef.current !== event.pointerId) return;
     if (tool === "select" && point) {
       const start = selectionStartRef.current;
@@ -399,6 +398,7 @@ export function EditorCanvas({ activeColor, document, isGridVisible, onDraw, onE
   };
 
   const handleKeyDown = (event: React.KeyboardEvent<HTMLCanvasElement>) => {
+    if (!isInspecting) return;
     const directions: Record<string, PixelPoint> = { ArrowLeft: { x: -1, y: 0 }, ArrowRight: { x: 1, y: 0 }, ArrowUp: { x: 0, y: -1 }, ArrowDown: { x: 0, y: 1 } };
     const direction = directions[event.key];
     if (!direction) return;
@@ -408,18 +408,19 @@ export function EditorCanvas({ activeColor, document, isGridVisible, onDraw, onE
   };
 
   return (
-    <div className="canvas-stage" onPointerLeave={() => inspect(null)}>
+    <div className="canvas-stage">
       <div className="canvas-viewport">
         <canvas aria-label="Pixel art canvas" aria-describedby="canvas-inspection-hint" className="pixel-canvas" data-tool={tool} draggable={false}
-          onFocus={() => inspect(hoverPoint ?? { x: 0, y: 0 })} onKeyDown={handleKeyDown}
+          onKeyDown={handleKeyDown}
           onPointerCancel={handlePointerUp} onLostPointerCapture={handlePointerUp} onPointerDown={handlePointerDown} onPointerMove={handlePointerMove} onPointerUp={handlePointerUp}
           ref={canvasRef} tabIndex={0} />
       </div>
-      <section className="canvas-inspection" aria-label="Row and column inspection">
-        <p id="canvas-inspection-hint" className="inspection-hint">Pencil draws. Fingers pan. Pinch to zoom. Mouse: wheel to zoom, Space-drag to pan. Arrow keys inspect.</p>
+      <p id="canvas-inspection-hint" className="sr-only">{isInspecting ? "Click a pixel to inspect its row and column. Arrow keys move the inspection. Fingers pan. Pinch to zoom." : "Pencil draws. Fingers pan. Pinch to zoom. Mouse: wheel to zoom, Space-drag to pan. Choose Inspect pixels to read rows and columns."}</p>
+      {isInspecting && <section className="canvas-inspection" aria-label="Row and column inspection">
+        {!inspectedPoint && <p className="inspection-hint">Click a pixel to inspect its row and column.</p>}
         <RunReadout label={inspectedPoint ? `Row ${inspectedPoint.y + 1} →` : "Row →"} runs={rowRuns} />
         <RunReadout label={inspectedPoint ? `Column ${inspectedPoint.x + 1} ↓` : "Column ↓"} runs={columnRuns} />
-      </section>
+      </section>}
     </div>
   );
 }

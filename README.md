@@ -5,16 +5,18 @@ Pixelio is a browser-based pixel art editor built with React, TypeScript, and Vi
 ## Features
 
 - Pencil, eraser, fill bucket, and color picker tools
-- Color palette with custom color input
+- Always-visible compact color palette, with an expandable native picker and validated hex input
 - Adjustable brush size
 - Layer add, duplicate, remove, select, and visibility controls
 - Undo and redo
 - Grid toggle, cursor-anchored wheel zoom, pinch zoom, pan, and Fit canvas
 - iPad input: Apple Pencil draws; fingers pan; two fingers pan and zoom
 - Custom canvas width and height from 1 to 512 pixels, preserving layers and pixel positions
-- Collapsible controls dock and a fixed workspace without page or canvas scrollbars
-- Hover a pixel to inspect ordered color runs in its row and column, including empty pixels, across all visible layers
-- Keyboard inspection: focus the canvas and use arrow keys; each run shows its length followed by a color swatch
+- Canvas dimensions in the toolbar; collapsible brush and layer controls
+- Fixed workspace without page or canvas scrollbars; inspection readouts stay hidden while drawing
+- Inspect tool: click a pixel with a mouse or Pencil to read ordered color runs in its row and column, including empty pixels, across all visible layers
+- Inspection stays selected after lifting the Pencil, leaving the canvas, zooming, panning, and switching tools; resizing clears it
+- Keyboard inspection: choose Inspect, focus the canvas and use arrow keys; each run shows its length followed by a color swatch
 - Local autosave
 - PNG export
 - Netlify static deployment config
@@ -49,6 +51,8 @@ Netlify can use the included `netlify.toml`:
 
 Browser integration checks live in `tests/editor-browser.js`. Run the function with a Chromium Playwright page and the Vite server on port 5173. It creates a separate empty browser context, checks touch and pen input, resize persistence, undo, and both iPad viewport orientations, then closes its context. It requires no project test dependency when run through the Playwright connector.
 
+`tests/editor-feedback-browser.js` uses the same runner. It checks quick colors with the dock closed, typed hex colors and validation, toolbar resizing, persistent Pencil inspection, keyboard inspection, and panel layouts on tablet and phone viewports. Text fields explicitly allow selection, including WebKit, while the canvas keeps its drawing gesture controls.
+
 Resizing adds empty pixels on the right and bottom. Shrinking requires confirmation and can be undone. PNG export uses up to 16x pixel scaling, capped at a 2048px edge to keep memory bounded on iPad. Large layered images can exceed local storage capacity; the status bar reports failed autosave so the image can be exported.
 
-Physical iPad and Apple Pencil validation is still required; browser touch/pen events verify input routing but do not reproduce device palm rejection or Safari performance.
+Physical iPad and Apple Pencil validation is still required, including the Safari software keyboard; browser touch/pen events verify input routing but do not reproduce device palm rejection or Safari performance.

@@ -19,7 +19,7 @@ async (hostPage) => {
   let box = await page.locator('canvas').boundingBox();
   await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
   check(await painted() === 1, 'Mouse draws one pixel');
-  await page.getByRole('button', { name: 'Color, brush & layers' }).click();
+  await page.getByRole('button', { name: 'Canvas size', exact: true }).click();
   await page.getByRole('spinbutton', { name: 'Width', exact: true }).fill('513');
   await page.getByRole('button', { name: 'Resize canvas', exact: true }).click();
   check(await page.getByRole('alert').textContent() === 'Enter whole numbers from 1 to 512.', 'Invalid size has an inline error');
@@ -28,9 +28,9 @@ async (hostPage) => {
   await page.getByRole('button', { name: 'Resize canvas', exact: true }).click();
   await page.waitForFunction(() => { const saved = localStorage.getItem('pixelio.document.v1'); return saved && JSON.parse(saved).width === 512; });
   check(await painted() === 1, 'Resize preserves pixels');
-  await page.getByRole('button', { name: 'Color, brush & layers' }).click();
+  await page.getByRole('button', { name: 'Canvas size', exact: true }).click();
   await page.reload();
-  check((await page.locator('.dock-toggle').textContent()).includes('512 x 180'), '512px rectangular image survives reload');
+  check((await page.getByRole('button', { name: 'Canvas size', exact: true }).textContent()).includes('512 x 180'), '512px rectangular image survives reload');
   check(await painted() === 1, 'Saved pixels survive reload');
 
   // These are browser-generated touch and pen events, not mocked React handlers.
@@ -53,9 +53,14 @@ async (hostPage) => {
   check(afterPinch > beforePinch, 'Two-finger pinch increases zoom');
   check(await painted() === 1, 'Pinch never paints');
   await page.getByRole('button', { name: 'Fit canvas', exact: true }).click();
+  const penIndicesBeforeStroke = await page.evaluate(() => JSON.parse(localStorage.getItem('pixelio.document.v1')).layers[0].pixels.flatMap((color, index) => color ? [index] : []));
   await cdp.send('Input.dispatchMouseEvent', { type: 'mouseMoved', ...center, pointerType: 'pen' });
   await cdp.send('Input.dispatchMouseEvent', { type: 'mousePressed', ...center, button: 'left', buttons: 1, clickCount: 1, pointerType: 'pen' });
-  const penRowBeforeTouch = await page.locator('.run-label').first().textContent();
+  await page.waitForFunction(() => {
+    const saved = JSON.parse(localStorage.getItem('pixelio.document.v1'));
+    return saved.layers[0].pixels.filter(Boolean).length === Number(document.querySelector('.stat-grid dd').textContent);
+  });
+  const penIndicesBeforeTouch = await page.evaluate(() => JSON.parse(localStorage.getItem('pixelio.document.v1')).layers[0].pixels.flatMap((color, index) => color ? [index] : []));
   await touches('touchStart', [{ x: center.x - 40, y: center.y }]);
   await touches('touchMove', [{ x: center.x - 80, y: center.y + 30 }]);
   await touches('touchEnd', []);
@@ -63,8 +68,13 @@ async (hostPage) => {
   await cdp.send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: center.x + 20, y: center.y, button: 'left', buttons: 0, clickCount: 1, pointerType: 'pen' });
   const strokeDocument = await page.evaluate(() => document.querySelector('.stat-grid dd').textContent);
   check(Number(strokeDocument) > 1, 'Pen draws a continuous stroke despite concurrent touch');
-  const row = await page.locator('.run-label').first().textContent();
-  check(row === penRowBeforeTouch, `Resting palm does not shift the image during pen input: ${penRowBeforeTouch} vs ${row}`);
+  await page.waitForFunction(() => {
+    const saved = JSON.parse(localStorage.getItem('pixelio.document.v1'));
+    return saved.layers[0].pixels.filter(Boolean).length === Number(document.querySelector('.stat-grid dd').textContent);
+  });
+  const newPenIndices = await page.evaluate((previous) => JSON.parse(localStorage.getItem('pixelio.document.v1')).layers[0].pixels.flatMap((color, index) => color && !previous.includes(index) ? [index] : []), penIndicesBeforeTouch);
+  const penStartIndex = penIndicesBeforeTouch.find((index) => !penIndicesBeforeStroke.includes(index));
+  check(penStartIndex !== undefined && newPenIndices.length > 0 && newPenIndices.every((index) => Math.floor(index / 512) === Math.floor(penStartIndex / 512)), 'Resting palm does not shift the row during a horizontal pen stroke');
   await page.getByRole('button', { name: 'Undo', exact: true }).click();
   check(await painted() === 1, 'Pen stroke undoes as one operation');
 
@@ -97,18 +107,18 @@ async (hostPage) => {
   await page.getByRole('button', { name: 'Undo', exact: true }).click();
   check(await painted() === 1, 'Edge-crossing stroke completes one Undo operation');
 
-  await page.getByRole('button', { name: 'Color, brush & layers' }).click();
+  await page.getByRole('button', { name: 'Canvas size', exact: true }).click();
   await page.getByRole('spinbutton', { name: 'Width', exact: true }).fill('8');
   await page.getByRole('spinbutton', { name: 'Height', exact: true }).fill('8');
   page.once('dialog', (dialog) => dialog.dismiss());
   await page.getByRole('button', { name: 'Resize canvas', exact: true }).click();
-  check((await page.locator('.dock-toggle').textContent()).includes('512 x 180'), 'Cancelling crop preserves the canvas');
+  check((await page.getByRole('button', { name: 'Canvas size', exact: true }).textContent()).includes('512 x 180'), 'Cancelling crop preserves the canvas');
   page.once('dialog', (dialog) => dialog.accept());
   await page.getByRole('button', { name: 'Resize canvas', exact: true }).click();
   check(await painted() === 0, 'Confirmed crop removes pixels outside the new bounds');
   await page.getByRole('button', { name: 'Undo', exact: true }).click();
-  check(await painted() === 1 && (await page.locator('.dock-toggle').textContent()).includes('512 x 180'), 'Undo restores cropped dimensions and pixels');
-  await page.getByRole('button', { name: 'Color, brush & layers' }).click();
+  check(await painted() === 1 && (await page.getByRole('button', { name: 'Canvas size', exact: true }).textContent()).includes('512 x 180'), 'Undo restores cropped dimensions and pixels');
+  await page.getByRole('button', { name: 'Canvas size', exact: true }).click();
 
   const downloadPromise = page.waitForEvent('download');
   await page.getByRole('button', { name: 'Export PNG', exact: true }).click();
@@ -122,7 +132,7 @@ async (hostPage) => {
   for (const viewport of [{ width: 1024, height: 768 }, { width: 768, height: 1024 }]) {
     await page.setViewportSize(viewport);
     for (const isExpanded of [false, true]) {
-      const toggle = page.getByRole('button', { name: 'Color, brush & layers' });
+      const toggle = page.getByRole('button', { name: 'Brush & layers', exact: true });
       if ((await toggle.getAttribute('aria-expanded')) !== String(isExpanded)) await toggle.click();
       const layout = await page.evaluate(() => {
         const canvas = document.querySelector('canvas').getBoundingClientRect();
@@ -134,7 +144,7 @@ async (hostPage) => {
   }
   await page.screenshot({ path: '/private/tmp/pixelio-ipad-portrait.png', scale: 'css' });
   await page.setViewportSize({ width: 1024, height: 768 });
-  await page.getByRole('button', { name: 'Color, brush & layers' }).click();
+  await page.getByRole('button', { name: 'Brush & layers', exact: true }).click();
   await page.getByRole('button', { name: 'Fit canvas', exact: true }).click();
   await page.screenshot({ path: '/private/tmp/pixelio-ipad-landscape.png', scale: 'css' });
   check(errors.length === 0, `No runtime errors: ${errors.join(', ')}`);

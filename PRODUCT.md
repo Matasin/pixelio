@@ -25,6 +25,8 @@ Avoid decorative motion, obstructive overlays, and extra dialogs for inspecting 
 - Keep the image workspace visible, with zoom and pan instead of page scrolling.
 - Pencil edits the image; fingers navigate the view.
 - Collapse secondary controls to give the canvas more room.
+- Keep quick colors visible and canvas dimensions accessible from the toolbar.
+- Show inspection highlights and runs only in Inspect; keep the clicked pixel selected after lifting the Pencil.
 - Preserve drawing tools and layer behavior.
 - Show runs in reading order, with the count before the swatch.
 - Distinguish empty pixels from painted colors.

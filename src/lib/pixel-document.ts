@@ -1,4 +1,4 @@
-export type Tool = "pencil" | "eraser" | "fill" | "picker" | "select" | "hand";
+export type Tool = "pencil" | "eraser" | "fill" | "picker" | "inspect" | "select" | "hand";
 
 export type PixelColor = string | null;
 

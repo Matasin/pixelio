@@ -211,6 +211,8 @@ function App() {
     <main className="app-shell">
       <Toolbar
         activeTool={tool}
+        canvasWidth={pixelDocumentState.width}
+        canvasHeight={pixelDocumentState.height}
         canRedo={Boolean(redoStack.length)}
         canUndo={Boolean(undoStack.length)}
         isGridVisible={isGridVisible}
@@ -218,6 +220,7 @@ function App() {
         onExport={handleExport}
         onRedo={handleRedo}
         onResetDocument={handleResetDocument}
+        onResize={handleResize}
         onSelectTool={setTool}
         onToggleGrid={() => setIsGridVisible((isVisible) => !isVisible)}
         onUndo={handleUndo}
@@ -227,10 +230,11 @@ function App() {
         zoom={zoom}
       />
 
+      <PalettePanel activeColor={activeColor} onColorChange={setActiveColor} />
+
       <section className="editor-layout" aria-label="Pixel editor workspace">
         <section className="workspace-column">
           <EditorCanvas
-            activeColor={activeColor}
             document={pixelDocumentState}
             isGridVisible={isGridVisible}
             onDraw={handleDraw}
@@ -251,29 +255,32 @@ function App() {
         </section>
 
         <section className="controls-dock" aria-label="Editor controls">
-          <button aria-expanded={isDockExpanded} aria-controls="dock-panels" className="dock-toggle" onClick={() => setIsDockExpanded((isExpanded) => !isExpanded)} type="button">
-            <span className="dock-color" style={{ background: activeColor }} aria-hidden="true" />
-            <span>Color, brush & layers</span>
-            <span className="muted-value">{pixelDocumentState.width} x {pixelDocumentState.height}</span>
+          <button aria-label="Brush & layers" aria-expanded={isDockExpanded} aria-controls="dock-panels" className="dock-toggle" onClick={() => setIsDockExpanded((isExpanded) => !isExpanded)} type="button">
+            <span>Brush & layers</span>
             {isDockExpanded ? <ChevronDown /> : <ChevronUp />}
           </button>
           <div id="dock-panels" className="bottom-dock" hidden={!isDockExpanded}>
-          <PalettePanel
-            activeColor={activeColor}
-            brushSize={brushSize}
-            onBrushSizeChange={setBrushSize}
-            onColorChange={setActiveColor}
-          />
+            <aside className="panel panel-left" aria-label="Brush settings">
+              <section className="panel-section brush-section">
+                <div className="section-heading">
+                  <h2>Brush</h2>
+                  <span className="muted-value">{brushSize}px</span>
+                </div>
+                <label className="range-label">
+                  <span>Size</span>
+                  <input max="8" min="1" onChange={(event) => setBrushSize(Number(event.target.value))} type="range" value={brushSize} />
+                </label>
+              </section>
+            </aside>
 
-          <InspectorPanel
-            document={pixelDocumentState}
-            onAddLayer={handleAddLayer}
-            onDuplicateLayer={handleDuplicateLayer}
-            onResize={handleResize}
-            onRemoveLayer={handleRemoveLayer}
-            onSelectLayer={handleSelectLayer}
-            onToggleLayerVisibility={handleToggleLayerVisibility}
-          />
+            <InspectorPanel
+              document={pixelDocumentState}
+              onAddLayer={handleAddLayer}
+              onDuplicateLayer={handleDuplicateLayer}
+              onRemoveLayer={handleRemoveLayer}
+              onSelectLayer={handleSelectLayer}
+              onToggleLayerVisibility={handleToggleLayerVisibility}
+            />
           </div>
         </section>
       </section>

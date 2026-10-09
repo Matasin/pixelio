@@ -64,8 +64,12 @@ button {
   height: 100dvh;
   overflow: hidden;
   display: grid;
-  grid-template-rows: auto minmax(0, 1fr);
+  grid-template-rows: auto auto minmax(0, 1fr);
   min-height: 0;
+}
+
+.editor-header {
+  min-width: 0;
 }
 
 .topbar {
@@ -257,9 +261,6 @@ button {
 }
 
 .bottom-dock .panel-left {
-  display: grid;
-  grid-template-columns: minmax(20rem, 1fr) minmax(12rem, 0.48fr);
-  gap: 1rem;
   align-content: start;
 }
 
@@ -302,21 +303,6 @@ button {
   white-space: nowrap;
 }
 
-.active-color-row {
-  display: grid;
-  grid-template-columns: 2.75rem minmax(0, 1fr);
-  gap: 0.65rem;
-  align-items: center;
-}
-
-.active-color-preview {
-  width: 2.75rem;
-  aspect-ratio: 1;
-  border: 1px solid var(--border-soft);
-  border-radius: 0.35rem;
-  box-shadow: inset 0 0 0 1px oklch(93% 0.01 82 / 0.12);
-}
-
 .color-input-label,
 .range-label,
 .select-label {
@@ -328,7 +314,7 @@ button {
 
 .color-input-label input,
 .select-label select {
-  min-height: 2.35rem;
+  min-height: 2.75rem;
   width: 100%;
   border: 1px solid var(--border-soft);
   border-radius: 0.45rem;
@@ -349,38 +335,88 @@ button {
   accent-color: var(--accent);
 }
 
-.swatch-grid {
-  display: grid;
-  grid-template-columns: repeat(8, minmax(1.9rem, 1fr));
-  gap: 0.4rem;
-  margin-top: 0.75rem;
+/* Small color chips keep a full 44px touch target. */
+.palette-controls {
+  min-width: 0;
+  background: var(--surface-1);
+  border-bottom: 1px solid var(--border-soft);
+}
+
+.palette-bar {
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+  padding: 0 0.4rem;
+}
+
+.quick-palette {
+  display: flex;
+  min-width: 0;
+  overflow-x: auto;
 }
 
 .swatch-button {
-  min-height: 2.15rem;
-  aspect-ratio: 1.25;
-  border: 1px solid oklch(93% 0.01 82 / 0.16);
-  border-radius: 0.4rem;
+  display: grid;
+  place-items: center;
+  flex: 0 0 2.75rem;
+  height: 2.75rem;
+  background: transparent;
+  border-radius: 0.35rem;
   cursor: pointer;
-  box-shadow:
-    inset 0 0 0 1px oklch(18% 0.012 210 / 0.28),
-    0 1px 0 oklch(93% 0.01 82 / 0.08);
-  transition:
-    box-shadow 160ms ease,
-    transform 160ms ease;
 }
 
-.swatch-button:hover {
-  transform: translateY(-1px);
-  box-shadow:
-    inset 0 0 0 1px oklch(18% 0.012 210 / 0.34),
-    0 0 0 1px oklch(93% 0.01 82 / 0.22);
+.swatch-button span {
+  width: 1.5rem;
+  height: 1.5rem;
+  border: 1px solid oklch(93% 0.01 82 / 0.3);
+  border-radius: 0.25rem;
 }
 
-.swatch-button[data-active="true"] {
-  box-shadow:
-    0 0 0 2px var(--surface-0),
-    0 0 0 4px var(--accent);
+.swatch-button:hover,
+.custom-color-toggle:hover {
+  background: var(--surface-2);
+}
+
+.swatch-button[data-active="true"] span {
+  outline: 2px solid var(--accent);
+  outline-offset: 3px;
+}
+
+.custom-color-toggle {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 auto;
+  gap: 0.25rem;
+  min-height: 2.75rem;
+  padding: 0 0.5rem;
+  border-radius: 0.35rem;
+  color: var(--text-strong);
+  background: transparent;
+  cursor: pointer;
+}
+
+.custom-color-toggle svg {
+  width: 1rem;
+  height: 1rem;
+}
+
+.custom-color-toggle:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -3px;
+}
+
+.custom-color-controls {
+  display: grid;
+  grid-template-columns: 5rem minmax(7rem, 12rem) auto;
+  align-items: end;
+  justify-content: start;
+  gap: 0.6rem;
+  padding: 0.5rem 0.75rem 0.75rem;
+}
+
+.custom-color-controls .resize-feedback {
+  grid-column: 1 / -1;
 }
 
 .workspace-column {
@@ -393,10 +429,9 @@ button {
 .canvas-stage {
   display: grid;
   grid-template-rows: minmax(0, 1fr) auto;
-  gap: 0.5rem;
   min-width: 0;
   min-height: 0;
-  padding: 0.75rem;
+  padding: 0.35rem;
 }
 
 .canvas-viewport {
@@ -494,7 +529,7 @@ button {
   align-items: center;
   justify-content: space-between;
   gap: 1rem;
-  min-height: 2.6rem;
+  min-height: 1.75rem;
   padding: 0 1rem;
   border-top: 1px solid var(--border-soft);
   color: var(--text-muted);
@@ -604,16 +639,21 @@ button {
     margin-left: 0;
   }
 
+  .export-label {
+    display: none;
+  }
+
+  .toolbar-group .primary-button {
+    width: 2.75rem;
+    padding: 0;
+  }
+
   .editor-layout {
     grid-template-rows: minmax(0, 1fr) auto;
   }
 
   .bottom-dock {
     grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-
-  .bottom-dock .panel-left {
-    grid-template-columns: 1fr;
   }
 
   .bottom-dock .panel-left .panel-section + .panel-section {
@@ -656,7 +696,7 @@ button {
   }
 
   .canvas-stage {
-    padding: 0.75rem;
+    padding: 0.35rem;
   }
 
   .canvas-viewport {
@@ -672,10 +712,6 @@ button {
   }
 
   .brand-block {
-    display: none;
-  }
-
-  .inspection-hint {
     display: none;
   }
 
@@ -718,11 +754,8 @@ button {
   outline-offset: -3px;
 }
 
-.dock-toggle .muted-value {
-  margin-left: auto;
-}
-
 .dock-toggle svg {
+  margin-left: auto;
   width: 1.1rem;
   height: 1.1rem;
 }
@@ -737,16 +770,25 @@ button {
 
 .resize-form {
   display: grid;
-  gap: 0.55rem;
-}
-
-.resize-dimensions {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: minmax(7rem, 10rem) minmax(10rem, 16rem) auto;
+  align-items: end;
+  justify-content: start;
   gap: 0.6rem;
+  padding: 0.5rem 0.75rem 0.75rem;
+  background: var(--surface-1);
+  border-bottom: 1px solid var(--border-soft);
 }
 
-.resize-dimensions input {
+.resize-form .resize-feedback {
+  grid-column: 1 / -1;
+}
+
+.canvas-size-button {
+  flex: 0 0 auto;
+  font-variant-numeric: tabular-nums;
+}
+
+.select-label input {
   width: 100%;
   min-height: 2.75rem;
   padding: 0 0.65rem;
@@ -755,6 +797,41 @@ button {
   background: var(--surface-1);
   color: var(--text-strong);
   font-size: 1rem;
+}
+
+input,
+textarea {
+  user-select: text;
+  -webkit-user-select: text;
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+@media (max-width: 540px) {
+  .resize-form {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.6fr);
+  }
+
+  .resize-form .secondary-button {
+    grid-column: 1 / -1;
+  }
+
+  .custom-color-controls {
+    grid-template-columns: 3rem minmax(0, 1fr) auto;
+  }
+}
+
+.resize-dimensions {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.6rem;
 }
 
 .resize-feedback {
@@ -767,7 +844,7 @@ button {
   color: var(--danger);
 }
 
-.resize-dimensions input:focus-visible,
+.select-label input:focus-visible,
 .select-label select:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 2px;
@@ -782,32 +859,27 @@ button {
 }
 
 @media (max-width: 900px) {
+  .topbar {
+    flex-wrap: wrap;
+  }
+
   .toolbar-group {
     gap: 0;
     padding: 0.125rem;
   }
 
-  .export-label {
-    display: none;
+  .canvas-size-button {
+    margin-right: auto;
   }
 
-  .toolbar-group .primary-button {
-    width: 2.75rem;
-    padding: 0;
+  .toolbar-group-push {
+    margin-left: auto;
   }
 }
 
 @media (pointer: coarse) {
-  .swatch-button {
-    min-height: 2.75rem;
-  }
-
   .select-label select {
     min-height: 2.75rem;
     font-size: 1rem;
-  }
-
-  .swatch-grid {
-    grid-template-columns: repeat(4, minmax(2.75rem, 1fr));
   }
 }
