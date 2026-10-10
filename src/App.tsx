@@ -8,6 +8,7 @@ import { Toolbar } from "./components/Toolbar";
 import {
   addLayer,
   clearActiveLayer,
+  clearActiveLayerSelection,
   createPixelDocument,
   drawPoints,
   duplicateActiveLayer,
@@ -150,6 +151,11 @@ function App() {
     [commitInstantChange],
   );
 
+  const handleDeleteSelection = useCallback(
+    (rect: PixelRect) => commitInstantChange(clearActiveLayerSelection(pixelDocumentRef.current, rect)),
+    [commitInstantChange],
+  );
+
   const handleUndo = useCallback(() => {
     const previousDocument = undoStack[undoStack.length - 1];
 
@@ -157,7 +163,8 @@ function App() {
       return;
     }
 
-    setRedoStack((currentStack) => [...currentStack, pixelDocumentRef.current]);
+    const currentDocument = pixelDocumentRef.current;
+    setRedoStack((currentStack) => [...currentStack, currentDocument]);
     setUndoStack((currentStack) => currentStack.slice(0, -1));
     replaceDocument(previousDocument);
     setStatus("Undo applied");
@@ -170,7 +177,8 @@ function App() {
       return;
     }
 
-    setUndoStack((currentStack) => [...currentStack, pixelDocumentRef.current]);
+    const currentDocument = pixelDocumentRef.current;
+    setUndoStack((currentStack) => [...currentStack, currentDocument]);
     setRedoStack((currentStack) => currentStack.slice(0, -1));
     replaceDocument(nextDocument);
     setStatus("Redo applied");
@@ -238,6 +246,7 @@ function App() {
             document={pixelDocumentState}
             isGridVisible={isGridVisible}
             onDraw={handleDraw}
+            onDeleteSelection={handleDeleteSelection}
             onEndStroke={endStrokeHistory}
             onFill={handleFill}
             onMoveSelection={handleMoveSelection}

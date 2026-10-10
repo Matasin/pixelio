@@ -9,6 +9,8 @@ Pixelio is a browser-based pixel art editor built with React, TypeScript, and Vi
 - Adjustable brush size
 - Layer add, duplicate, remove, select, and visibility controls
 - Undo and redo
+- Selection: drag to select and move active-layer pixels; Deselect or Escape removes the outline without changing the image
+- Delete selection or Delete/Backspace on the canvas clears selected active-layer pixels; Undo restores them
 - Grid toggle, cursor-anchored wheel zoom, pinch zoom, pan, and Fit canvas
 - iPad input: Apple Pencil draws; fingers pan; two fingers pan and zoom
 - Custom canvas width and height from 1 to 512 pixels, preserving layers and pixel positions
@@ -52,6 +54,8 @@ Netlify can use the included `netlify.toml`:
 Browser integration checks live in `tests/editor-browser.js`. Run the function with a Chromium Playwright page and the Vite server on port 5173. It creates a separate empty browser context, checks touch and pen input, resize persistence, undo, and both iPad viewport orientations, then closes its context. It requires no project test dependency when run through the Playwright connector.
 
 `tests/editor-feedback-browser.js` uses the same runner. It checks quick colors with the dock closed, typed hex colors and validation, toolbar resizing, persistent Pencil inspection, keyboard inspection, and panel layouts on tablet and phone viewports. Text fields explicitly allow selection, including WebKit, while the canvas keeps its drawing gesture controls.
+
+`tests/editor-selection-browser.js` checks selection movement, deselection, cancellation during a move, active-layer deletion, Undo/Redo, keyboard shortcuts, Pencil selection, touch controls, and tablet/phone layouts in a separate browser context.
 
 Resizing adds empty pixels on the right and bottom. Shrinking requires confirmation and can be undone. PNG export uses up to 16x pixel scaling, capped at a 2048px edge to keep memory bounded on iPad. Large layered images can exceed local storage capacity; the status bar reports failed autosave so the image can be exported.
 

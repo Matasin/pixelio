@@ -282,6 +282,22 @@ export const compositePixels = (document: PixelDocument): PixelColor[] =>
 export const clearActiveLayer = (document: PixelDocument): PixelDocument =>
   updateActiveLayerPixels(document, () => createEmptyPixels(document.width, document.height));
 
+export const clearActiveLayerSelection = (document: PixelDocument, rect: PixelRect): PixelDocument => {
+  let hasChanged = false;
+  const nextDocument = updateActiveLayerPixels(document, (pixels) => {
+    for (let y = Math.max(0, rect.y); y < Math.min(document.height, rect.y + rect.height); y += 1) {
+      for (let x = Math.max(0, rect.x); x < Math.min(document.width, rect.x + rect.width); x += 1) {
+        const index = getPixelIndex(document.width, { x, y });
+        if (pixels[index] === null) continue;
+        pixels[index] = null;
+        hasChanged = true;
+      }
+    }
+    return pixels;
+  });
+  return hasChanged ? nextDocument : document;
+};
+
 export const moveActiveLayerSelection = (
   document: PixelDocument,
   rect: PixelRect,

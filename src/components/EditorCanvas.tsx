@@ -7,6 +7,7 @@ interface EditorCanvasProps {
   readonly document: PixelDocument;
   readonly isGridVisible: boolean;
   readonly onDraw: (points: readonly PixelPoint[]) => void;
+  readonly onDeleteSelection: (rect: PixelRect) => void;
   readonly onEndStroke: () => void;
   readonly onFill: (point: PixelPoint) => void;
   readonly onMoveSelection: (rect: PixelRect, delta: PixelPoint) => void;
@@ -40,7 +41,7 @@ function touchGesture(points: Iterable<PixelPoint>) {
     : { center: first, distance: 0 };
 }
 
-export function EditorCanvas({ document, isGridVisible, onDraw, onEndStroke, onFill, onMoveSelection, onPickColor, onZoomChange, tool, viewCommand }: EditorCanvasProps) {
+export function EditorCanvas({ document, isGridVisible, onDraw, onDeleteSelection, onEndStroke, onFill, onMoveSelection, onPickColor, onZoomChange, tool, viewCommand }: EditorCanvasProps) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const imageRef = useRef<HTMLCanvasElement | null>(null);
   const checkerRef = useRef<HTMLCanvasElement | null>(null);
@@ -254,14 +255,17 @@ export function EditorCanvas({ document, isGridVisible, onDraw, onEndStroke, onF
     };
   }, []);
 
-  useEffect(() => {
+  const clearSelection = useCallback(() => {
+    if (selectionStartRef.current || moveStartPointRef.current) editPointerRef.current = null;
     setSelectionRect(null);
     setDraftSelectionRect(null);
     draftRectRef.current = null;
     selectionStartRef.current = null;
     moveStartPointRef.current = null;
-    setMoveDelta({ x: 0, y: 0 });
-  }, [document.width, document.height, document.activeLayerId]);
+    moveDeltaRef.current = { x: 0, y: 0 };
+    setMoveDelta(moveDeltaRef.current);
+  }, []);
+  useEffect(clearSelection, [document.width, document.height, document.activeLayerId, clearSelection]);
   useEffect(() => {
     setInspectionPoint(null);
   }, [document.width, document.height]);
@@ -398,6 +402,16 @@ export function EditorCanvas({ document, isGridVisible, onDraw, onEndStroke, onF
   };
 
   const handleKeyDown = (event: React.KeyboardEvent<HTMLCanvasElement>) => {
+    if (event.key === "Escape") {
+      event.preventDefault();
+      clearSelection();
+      return;
+    }
+    if (tool === "select" && selectionRect && editPointerRef.current === null && (event.key === "Delete" || event.key === "Backspace")) {
+      event.preventDefault();
+      onDeleteSelection(selectionRect);
+      return;
+    }
     if (!isInspecting) return;
     const directions: Record<string, PixelPoint> = { ArrowLeft: { x: -1, y: 0 }, ArrowRight: { x: 1, y: 0 }, ArrowUp: { x: 0, y: -1 }, ArrowDown: { x: 0, y: 1 } };
     const direction = directions[event.key];
@@ -415,7 +429,11 @@ export function EditorCanvas({ document, isGridVisible, onDraw, onEndStroke, onF
           onPointerCancel={handlePointerUp} onLostPointerCapture={handlePointerUp} onPointerDown={handlePointerDown} onPointerMove={handlePointerMove} onPointerUp={handlePointerUp}
           ref={canvasRef} tabIndex={0} />
       </div>
-      <p id="canvas-inspection-hint" className="sr-only">{isInspecting ? "Click a pixel to inspect its row and column. Arrow keys move the inspection. Fingers pan. Pinch to zoom." : "Pencil draws. Fingers pan. Pinch to zoom. Mouse: wheel to zoom, Space-drag to pan. Choose Inspect pixels to read rows and columns."}</p>
+      <p id="canvas-inspection-hint" className="sr-only">{isInspecting ? "Click a pixel to inspect its row and column. Arrow keys move the inspection. Fingers pan. Pinch to zoom." : tool === "select" ? "Drag to select. Drag inside the selection to move pixels on the active layer. Escape deselects. Delete or Backspace deletes selected pixels. Fingers pan. Pinch to zoom." : "Pencil draws. Fingers pan. Pinch to zoom. Mouse: wheel to zoom, Space-drag to pan. Choose Inspect pixels to read rows and columns."}</p>
+      {selectionRect && <div className="selection-actions" role="group" aria-label="Selection actions">
+        <button className="secondary-button" type="button" onClick={clearSelection}>Deselect</button>
+        <button className="secondary-button" type="button" onClick={() => onDeleteSelection(selectionRect)}>Delete selection</button>
+      </div>}
       {isInspecting && <section className="canvas-inspection" aria-label="Row and column inspection">
         {!inspectedPoint && <p className="inspection-hint">Click a pixel to inspect its row and column.</p>}
         <RunReadout label={inspectedPoint ? `Row ${inspectedPoint.y + 1} →` : "Row →"} runs={rowRuns} />

@@ -28,6 +28,8 @@ Avoid decorative motion, obstructive overlays, and extra dialogs for inspecting 
 - Keep quick colors visible and canvas dimensions accessible from the toolbar.
 - Show inspection highlights and runs only in Inspect; keep the clicked pixel selected after lifting the Pencil.
 - Preserve drawing tools and layer behavior.
+- Keep deselection available through a touch button and Escape, without changing image pixels.
+- Delete selected pixels only on the active layer, with Undo and Redo available.
 - Show runs in reading order, with the count before the swatch.
 - Distinguish empty pixels from painted colors.
 
