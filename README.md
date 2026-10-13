@@ -5,7 +5,7 @@ Pixelio is a browser-based pixel art editor built with React, TypeScript, and Vi
 ## Features
 
 - Pencil, eraser, fill bucket, and color picker tools
-- Always-visible compact color palette, with an expandable native picker and validated hex input
+- Always-visible compact color palette, with an expandable hue ring, saturation/brightness disc, and validated hex input
 - Adjustable brush size
 - Layer add, duplicate, remove, select, and visibility controls
 - Undo and redo
@@ -56,6 +56,8 @@ Browser integration checks live in `tests/editor-browser.js`. Run the function w
 `tests/editor-feedback-browser.js` uses the same runner. It checks quick colors with the dock closed, typed hex colors and validation, toolbar resizing, persistent Pencil inspection, keyboard inspection, and panel layouts on tablet and phone viewports. Text fields explicitly allow selection, including WebKit, while the canvas keeps its drawing gesture controls.
 
 `tests/editor-selection-browser.js` checks selection movement, deselection, cancellation during a move, active-layer deletion, Undo/Redo, keyboard shortcuts, Pencil selection, touch controls, and tablet/phone layouts in a separate browser context.
+
+`tests/color-wheel-browser.js` checks hue and shade selection with mouse, touch, pen and keyboard, hue preservation at black/white, palette synchronization and responsive layouts. The hue ring uses arrow keys, with Shift for larger steps, and Home/End. Tab reaches saturation and brightness controls, which use standard slider keys.
 
 Resizing adds empty pixels on the right and bottom. Shrinking requires confirmation and can be undone. PNG export uses up to 16x pixel scaling, capped at a 2048px edge to keep memory bounded on iPad. Large layered images can exceed local storage capacity; the status bar reports failed autosave so the image can be exported.
 

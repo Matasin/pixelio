@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { ChevronDown, ChevronUp } from "lucide-react";
+import { ColorWheel } from "./ColorWheel";
 
 interface PalettePanelProps {
   readonly activeColor: string;
@@ -50,8 +51,7 @@ export function PalettePanel({ activeColor, onColorChange }: PalettePanelProps) 
           ))}
         </div>
       </div>
-      {isColorExpanded && (
-        <form id="custom-color-controls" className="custom-color-controls" aria-label="Custom color settings" onSubmit={(event) => {
+        <form hidden={!isColorExpanded} id="custom-color-controls" className="custom-color-controls" aria-label="Custom color settings" onSubmit={(event) => {
           event.preventDefault();
           const color = hexColor.trim();
           if (!/^#?[0-9a-f]{6}$/i.test(color)) {
@@ -63,10 +63,7 @@ export function PalettePanel({ activeColor, onColorChange }: PalettePanelProps) 
           setHexColor(normalizedColor.toUpperCase());
           onColorChange(normalizedColor);
         }} noValidate>
-          <label className="color-input-label">
-            <span>Color picker</span>
-            <input aria-label="Active color" type="color" value={activeColor} onChange={(event) => onColorChange(event.target.value)} />
-          </label>
+          <ColorWheel activeColor={activeColor} onColorChange={onColorChange} />
           <label className="select-label">
             <span>Hex color</span>
             <input aria-describedby={colorError ? "color-feedback" : undefined} aria-invalid={Boolean(colorError)} autoCapitalize="off" autoComplete="off" spellCheck={false} type="text" value={hexColor} onChange={(event) => setHexColor(event.target.value)} />
@@ -74,7 +71,6 @@ export function PalettePanel({ activeColor, onColorChange }: PalettePanelProps) 
           <button className="secondary-button" type="submit">Apply color</button>
           {colorError && <p id="color-feedback" className="resize-feedback" role="alert">{colorError}</p>}
         </form>
-      )}
     </section>
   );
 }

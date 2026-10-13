@@ -303,7 +303,6 @@ button {
   white-space: nowrap;
 }
 
-.color-input-label,
 .range-label,
 .select-label {
   display: grid;
@@ -312,7 +311,6 @@ button {
   font-size: 0.78rem;
 }
 
-.color-input-label input,
 .select-label select {
   min-height: 2.75rem;
   width: 100%;
@@ -320,10 +318,6 @@ button {
   border-radius: 0.45rem;
   color: var(--text-strong);
   background: var(--surface-1);
-}
-
-.color-input-label input {
-  padding: 0.2rem;
 }
 
 .select-label select {
@@ -408,15 +402,109 @@ button {
 
 .custom-color-controls {
   display: grid;
-  grid-template-columns: 5rem minmax(7rem, 12rem) auto;
-  align-items: end;
+  grid-template-columns: minmax(0, 15rem) minmax(7rem, 12rem);
+  align-items: center;
   justify-content: start;
   gap: 0.6rem;
   padding: 0.5rem 0.75rem 0.75rem;
 }
 
+.custom-color-controls .select-label {
+  align-self: end;
+}
+
+.custom-color-controls[hidden] {
+  display: none;
+}
+
+.custom-color-controls .secondary-button {
+  align-self: start;
+}
+
+.color-wheel {
+  position: relative;
+  width: 100%;
+  max-width: 15rem;
+  aspect-ratio: 1;
+  grid-row: span 2;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.hue-ring {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  background: conic-gradient(red, yellow, lime, cyan, blue, magenta, red);
+  cursor: crosshair;
+}
+
+.hue-ring::before {
+  content: "";
+  position: absolute;
+  inset: 18%;
+  border-radius: 50%;
+  background: var(--surface-1);
+}
+
+.shade-disc {
+  position: absolute;
+  inset: 20%;
+  border-radius: 50%;
+  background-size: 100% 100%;
+  cursor: crosshair;
+}
+
+.hue-ring:focus-visible,
+.shade-disc:focus-within {
+  outline: 2px solid var(--accent-strong);
+  outline-offset: 3px;
+}
+
+.color-wheel-marker {
+  position: absolute;
+  border: 2px solid var(--text-strong);
+  border-radius: 50%;
+  box-shadow: 0 0 0 1px var(--surface-0), 0 2px 4px rgba(0, 0, 0, 0.4);
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+}
+
+.hue-marker {
+  width: 12%;
+  height: 12%;
+}
+
+.shade-marker {
+  width: 1.1rem;
+  height: 1.1rem;
+}
+
 .custom-color-controls .resize-feedback {
   grid-column: 1 / -1;
+}
+
+@media (max-height: 640px) {
+  .palette-controls {
+    position: relative;
+    z-index: 1;
+  }
+
+  .custom-color-controls {
+    position: absolute;
+    top: 100%;
+    left: 0;
+    width: min(100%, 29rem);
+    border: 1px solid var(--border-soft);
+    border-radius: 0 0 0.6rem 0.6rem;
+    background: var(--surface-1);
+    box-shadow: var(--shadow);
+  }
+
+  .color-wheel {
+    max-width: min(15rem, calc(100dvh - 12rem));
+  }
 }
 
 .workspace-column {
@@ -832,7 +920,7 @@ textarea {
   }
 
   .custom-color-controls {
-    grid-template-columns: 3rem minmax(0, 1fr) auto;
+    grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr);
   }
 }
 
