@@ -1,6 +1,12 @@
 # Pixelio
 
-Pixelio is a browser-based pixel art editor built with React, TypeScript, and Vite.
+Pixelio is a browser pixel art editor built with React, TypeScript, and Vite. It is made mainly for iPad with Apple Pencil, and it also works with a mouse and keyboard.
+
+![Pixelio editor with a 32 x 32 image](docs/screenshots/editor.png)
+
+| Inspect a row and a column | iPad: color picker, brush and layers |
+| --- | --- |
+| ![Inspect tool showing color runs for row 15 and column 9](docs/screenshots/inspect.png) | ![iPad portrait layout with the hue ring and the layer panel open](docs/screenshots/ipad-colors-layers.png) |
 
 ## Features
 
@@ -51,14 +57,26 @@ Netlify can use the included `netlify.toml`:
 - Build command: `npm run build`
 - Publish directory: `dist`
 
-Browser integration checks live in `tests/editor-browser.js`. Run the function with a Chromium Playwright page and the Vite server on port 5173. It creates a separate empty browser context, checks touch and pen input, resize persistence, undo, and both iPad viewport orientations, then closes its context. It requires no project test dependency when run through the Playwright connector.
+## Browser Checks
 
-`tests/editor-feedback-browser.js` uses the same runner. It checks quick colors with the dock closed, typed hex colors and validation, toolbar resizing, persistent Pencil inspection, keyboard inspection, and panel layouts on tablet and phone viewports. Text fields explicitly allow selection, including WebKit, while the canvas keeps its drawing gesture controls.
+The browser checks run with a Chromium Playwright page and the Vite server on port 5173. Each one opens its own empty browser context and closes it at the end. They need no project test dependency when you run them through the Playwright connector.
 
-`tests/editor-selection-browser.js` checks selection movement, deselection, cancellation during a move, active-layer deletion, Undo/Redo, keyboard shortcuts, Pencil selection, touch controls, and tablet/phone layouts in a separate browser context.
+| File | Checks |
+| --- | --- |
+| `tests/editor-browser.js` | Touch and pen input, resize persistence, undo, iPad portrait and landscape |
+| `tests/editor-feedback-browser.js` | Quick colors with the dock closed, hex input and validation, toolbar resizing, Pencil and keyboard inspection, tablet and phone layouts |
+| `tests/editor-selection-browser.js` | Selection move, deselect, cancel during a move, delete on the active layer, Undo/Redo, shortcuts, Pencil and touch selection, tablet and phone layouts |
+| `tests/color-wheel-browser.js` | Hue and shade selection with mouse, touch, pen and keyboard, hue kept at black and white, palette sync, responsive layouts |
 
-`tests/color-wheel-browser.js` checks hue and shade selection with mouse, touch, pen and keyboard, hue preservation at black/white, palette synchronization and responsive layouts. The hue ring uses arrow keys, with Shift for larger steps, and Home/End. Tab reaches saturation and brightness controls, which use standard slider keys.
+Text fields allow text selection, also in WebKit. The canvas keeps its own gesture handling.
 
-Resizing adds empty pixels on the right and bottom. Shrinking requires confirmation and can be undone. PNG export uses up to 16x pixel scaling, capped at a 2048px edge to keep memory bounded on iPad. Large layered images can exceed local storage capacity; the status bar reports failed autosave so the image can be exported.
+## Behavior Notes
 
-Physical iPad and Apple Pencil validation is still required, including the Safari software keyboard; browser touch/pen events verify input routing but do not reproduce device palm rejection or Safari performance.
+- Resizing adds empty pixels on the right and bottom. Shrinking asks for confirmation and can be undone.
+- PNG export scales pixels up to 16x, with the longest edge capped at 2048 px to limit memory use on iPad.
+- Large layered images can fill local storage. When autosave fails, the status bar says so, so you can export the image.
+- The hue ring uses arrow keys (Shift for larger steps), Home and End. Tab moves to the saturation and brightness controls, which use standard slider keys.
+
+## Not Yet Verified
+
+Test on a physical iPad with Apple Pencil, including the Safari software keyboard. Browser touch and pen events check input routing, but they do not reproduce palm rejection or Safari performance.
